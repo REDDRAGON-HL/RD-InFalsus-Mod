@@ -47,7 +47,6 @@ namespace CustomSong.Auto
                 int lane = Math.Max(0, Math.Min(AutoOffsets.Plane.LaneCount - 1, note.LaneFirst));
                 IntPtr entry = AutoMemory.Lane(lanes, lane);
                 Memory.WriteU8(entry + AutoOffsets.InputLane.Held, 1);
-                Memory.WriteF64(entry + AutoOffsets.InputLane.LastInput, AutoSong.Current.TickSeconds);
                 if (note.Type == 2 && kind == 3) continue;
                 uint bit = 1u << lane;
                 if ((armed & bit) != 0) continue;

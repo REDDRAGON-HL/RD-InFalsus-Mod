@@ -15,6 +15,8 @@ namespace CustomSong
         private static readonly Dictionary<string, string[]> Paths =
             new Dictionary<string, string[]>(StringComparer.Ordinal);
         private static readonly HashSet<string> Imported = new HashSet<string>(StringComparer.Ordinal);
+        internal static string PlayingBase;
+        internal static int PlayingDifficulty = -1;
         private static IntPtr _armed;
         private static IntPtr _armedMaterial;
         private static bool _armedBackground;
@@ -109,14 +111,26 @@ namespace CustomSong
             int at = SongCatalog.DifficultyIndexOf(Memory.U8(chartInfo + Offsets.Chart.Difficulty));
             if (at < 0) return false;
 
-            if (!CurrentSong.TryReadSong(out IntPtr playing))
+            if (PlayingBase != null && SongCatalog.TryByName(PlayingBase, out ChartInfo playing) &&
+                playing.ChartNames != null && at < playing.ChartNames.Length &&
+                string.Equals(playing.ChartNames[at], id, StringComparison.Ordinal))
+            {
+                IntPtr[] byName = Materials(playing.BaseName);
+                if (byName != null)
+                {
+                    material = At(byName, at);
+                    if (material != IntPtr.Zero) return true;
+                }
+            }
+
+            if (!CurrentSong.TryReadSong(out IntPtr playingSong))
             {
                 ModLog.Warn($"no song is selected to match the chart '{id}' against; the game's own " +
                                  "picture is used");
                 return false;
             }
 
-            if (!SongCatalog.ById.TryGetValue(Memory.U16(playing + Offsets.Song.Id), out ChartInfo owner))
+            if (!SongCatalog.ById.TryGetValue(Memory.U16(playingSong + Offsets.Song.Id), out ChartInfo owner))
                 return false;
 
             if (owner.ChartNames[at] != id)
@@ -130,6 +144,26 @@ namespace CustomSong
             if (ownerMaterials == null) return false;
             material = At(ownerMaterials, at);
             return material != IntPtr.Zero;
+        }
+
+        internal static void RememberChart(string name)
+        {
+            PlayingBase = null;
+            PlayingDifficulty = -1;
+            if (string.IsNullOrEmpty(name) || !name.EndsWith(".spc", StringComparison.Ordinal))
+                return;
+            int end = name.Length - ".spc".Length;
+            if (end < 2) return;
+            char last = name[end - 1];
+            if (last < '0' || last > '3') return;
+            PlayingBase = name.Substring(0, end - 1);
+            PlayingDifficulty = last - '0';
+        }
+
+        internal static void ForgetPlayingSong()
+        {
+            PlayingBase = null;
+            PlayingDifficulty = -1;
         }
 
         private static IntPtr At(IntPtr[] materials, int difficulty)

@@ -167,6 +167,15 @@ namespace CustomSong
         {
             Alive(Hook.SelectAwake);
 
+            try
+            {
+                SongSelect = HarmonyHooks.Pointer(__instance);
+                JacketCatalog.ForgetPlayingSong();
+            }
+            catch (Exception)
+            {
+            }
+
             if (!_saidAwake)
             {
                 _saidAwake = true;

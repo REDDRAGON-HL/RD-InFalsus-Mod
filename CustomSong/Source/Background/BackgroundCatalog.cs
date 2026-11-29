@@ -42,6 +42,14 @@ namespace CustomSong
             why = null;
             string baseName = JacketCatalog.NameOf(songInfo);
             if (baseName == null) return false;
+            return Find(baseName, difficulty, out entry, out why);
+        }
+
+        internal static bool Find(string baseName, int difficulty, out Entry entry, out string why)
+        {
+            entry = default;
+            why = null;
+            if (string.IsNullOrEmpty(baseName)) return false;
             if (!ByBase.TryGetValue(baseName, out Entry[] entries)) return false;
             int chosen;
             if (difficulty >= 0 && difficulty < entries.Length)

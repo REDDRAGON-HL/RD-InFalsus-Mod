@@ -47,6 +47,7 @@ namespace CustomSong
                 Buffer.MemoryCopy((void*)shape, (void*)(target + i * stride), stride, stride);
             Memory.WritePtr(packAssets + PackAssetsTable, grown);
             Changes++;
+            StructureChanges++;
             return true;
         }
 
@@ -103,9 +104,13 @@ namespace CustomSong
         private static readonly Dictionary<string, IntPtr> Built =
             new Dictionary<string, IntPtr>(StringComparer.Ordinal);
         private static readonly HashSet<IntPtr> BuiltMaterials = new HashSet<IntPtr>();
-        internal static long Changes;
 
-        internal static int SetPackVisuals(IntPtr packAssets, int packId, ChartPack pack)
+        private static readonly Dictionary<string, IntPtr> BuiltByPath =
+            new Dictionary<string, IntPtr>(StringComparer.Ordinal);
+        internal static long Changes;
+        internal static long StructureChanges;
+
+        internal static int SetPackVisuals(IntPtr packAssets, int packId, ChartPack pack, bool force)
         {
             IntPtr table = Memory.Ptr(packAssets + PackAssetsTable);
             if (!Memory.LooksLikeObject(table)) return 0;
@@ -122,33 +127,48 @@ namespace CustomSong
             for (int index = 0; index < VisualSet.Length; index++, slot++)
             {
                 (string field, string key, string file) = VisualSet[index];
-                string path = Picture(pack, key, file, language);
                 int offset = FieldResolver.Lookup("SongSelectPackAssets", field);
                 if (offset < 0) continue;
-
-                if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                IntPtr source = Memory.Ptr(row + offset);
+                if (!force && Memory.LooksLikeObject(source) && BuiltMaterials.Contains(source))
                 {
-                    IntPtr fallback = DefaultArt[slot];
-                    if (Memory.LooksLikeObject(fallback))
-                    {
-                        IntPtr old = Memory.Ptr(row + offset);
-                        if (old != fallback)
-                        {
-                            Memory.WritePtr(row + offset, fallback);
-                            Changes++;
-                        }
-                    }
+                    applied++;
                     continue;
                 }
 
-                IntPtr source = Memory.Ptr(row + offset);
+                string path = Picture(pack, key, file, language);
+
+                if (string.IsNullOrEmpty(path))
+                {
+                    FallBack(row, offset, slot);
+                    continue;
+                }
+
+                string pictureKey = packId + "|" + path;
+                if (!force && BuiltByPath.TryGetValue(pictureKey, out IntPtr cached))
+                {
+                    if (Memory.Ptr(row + offset) != cached)
+                    {
+                        Memory.WritePtr(row + offset, cached);
+                        Changes++;
+                    }
+                    applied++;
+                    continue;
+                }
+
+                if (!File.Exists(path))
+                {
+                    FallBack(row, offset, slot);
+                    continue;
+                }
+
                 if (!Memory.LooksLikeObject(source))
                 {
                     ModLog.Warn($"pack {packId} visual '{field}' has no material to clone");
                     continue;
                 }
 
-                if (BuiltMaterials.Contains(source))
+                if (!force && BuiltMaterials.Contains(source))
                 {
                     applied++;
                     continue;
@@ -165,6 +185,7 @@ namespace CustomSong
                     }
 
                     Built[materialKey] = material;
+                    BuiltByPath[pictureKey] = material;
                     BuiltMaterials.Add(material);
                 }
 
@@ -178,6 +199,15 @@ namespace CustomSong
             }
 
             return applied;
+        }
+
+        private static void FallBack(IntPtr row, int offset, int slot)
+        {
+            IntPtr fallback = DefaultArt[slot];
+            if (!Memory.LooksLikeObject(fallback)) return;
+            if (Memory.Ptr(row + offset) == fallback) return;
+            Memory.WritePtr(row + offset, fallback);
+            Changes++;
         }
 
         private static string Stamp(string path)
@@ -263,7 +293,19 @@ namespace CustomSong
             CustomSongCore.InvalidateVisualTables();
         }
 
+        private static readonly Dictionary<string, string> PictureCache =
+            new Dictionary<string, string>(StringComparer.Ordinal);
+
         private static string Picture(ChartPack pack, string key, string file, int language)
+        {
+            string cacheKey = pack.PackId + "|" + key + "|" + language;
+            if (PictureCache.TryGetValue(cacheKey, out string known)) return known;
+            string resolved = ResolvePicture(pack, key, file, language);
+            PictureCache[cacheKey] = resolved;
+            return resolved;
+        }
+
+        private static string ResolvePicture(ChartPack pack, string key, string file, int language)
         {
             string custom = pack.Visual(key, language);
             if (custom != null && File.Exists(custom)) return custom;
@@ -276,6 +318,8 @@ namespace CustomSong
             path = Path.Combine(pack.Folder, other);
             return File.Exists(path) ? path : null;
         }
+
+        internal static void ForgetPictures() => PictureCache.Clear();
 
         internal static void RefreshLookup(IntPtr packData)
         {

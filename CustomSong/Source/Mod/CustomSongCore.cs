@@ -17,6 +17,7 @@ namespace CustomSong
         private static IntPtr _packData;
         private static string _root;
         private static string _fingerprint;
+        internal static bool HasCustomPacks => _packs.Count > 0;
         private static FileSystemWatcher _watcher;
         private static volatile bool _chartsDirty;
 
@@ -72,9 +73,10 @@ namespace CustomSong
             AutoSwitch.NoteOpen("frame");
             AutoRow.Tick();
             LevelLabelHooks.Check();
-            Hooks.TickNewTags();
+            Hooks.TickStripWindow();
             Auto.AutoResults.Poll();
             Replay.ReplayScreen.Poll();
+            Anomaly.Tick();
 
             if (_registered) return;
             if (_packs.Count == 0) return;
@@ -172,7 +174,8 @@ namespace CustomSong
             {
                 ModLog.Load("charts changed on disk; reloading");
                 SongCatalog.RestoreBaseline(_songData, _packData);
-                _visualTables.Clear();
+                InvalidateVisualTables();
+                PackText.ForgetPictures();
                 ChartCatalog.Reset();
                 AudioCatalog.Reset();
                 JacketCatalog.Reset();
@@ -242,11 +245,11 @@ namespace CustomSong
 
             _visualsWaitingLogged = false;
             long mark = Timing.Now;
-            if (!ApplyVisualsTo(assets)) return;
+            if (!ApplyVisualsTo(assets, true)) return;
             PackText.RefreshLookup(_packData);
         }
 
-        internal static bool ApplyVisualsTo(IntPtr assets)
+        internal static bool ApplyVisualsTo(IntPtr assets, bool force = false)
         {
             if (_packs.Count == 0) return false;
             int highestId = 0;
@@ -264,13 +267,13 @@ namespace CustomSong
             bool first = _visualTables.Add(assets);
             foreach (ChartPack pack in _packs)
             {
-                if (first)
+                if (force || _namedPacks.Add(pack.PackId))
                 {
                     if (pack.Names != null) PackText.SetPackName(pack.PackId, pack.Names);
                     else PackText.SetPackName(pack.PackId, pack.Name);
                 }
 
-                int applied = PackText.SetPackVisuals(assets, pack.PackId, pack);
+                int applied = PackText.SetPackVisuals(assets, pack.PackId, pack, force);
 
                 if (first)
                 {
@@ -281,7 +284,13 @@ namespace CustomSong
         }
 
         private static readonly HashSet<IntPtr> _visualTables = new HashSet<IntPtr>();
-        internal static void InvalidateVisualTables() => _visualTables.Clear();
+        private static readonly HashSet<int> _namedPacks = new HashSet<int>();
+
+        internal static void InvalidateVisualTables()
+        {
+            _visualTables.Clear();
+            _namedPacks.Clear();
+        }
 
         internal static void RescanResults()
         {

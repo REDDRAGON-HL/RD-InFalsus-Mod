@@ -52,6 +52,7 @@ namespace CustomSong
             Timed("select awake", InstallSelectAwake);
             Timed("font", InstallFont);
             Timed("clear score", ClearScore.Install);
+            Timed("anomaly", Anomaly.Install);
 
             WidgetText.Resolve(
                 Il2CppInterop.Runtime.IL2CPP.GetIl2CppClass("FastText.dll", "FastText", "FastText"),

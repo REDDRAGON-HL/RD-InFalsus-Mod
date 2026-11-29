@@ -1,6 +1,7 @@
 extern alias UnityEngineCore;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Il2CppInterop.Runtime;
@@ -30,6 +31,7 @@ namespace CustomSong
         private const int TypeSkyArea = 5;
         private const int FlagFirst = 0x2000;
         private const int FlagLast = 0x4000;
+
         private const int AreaMeshRenderer = 0x30;
         private const int AreaColorDetails = 0x38;
         private const int TrackNotesContainer = 0x1F0;
@@ -83,6 +85,7 @@ namespace CustomSong
         private static int _failures;
         private static int _built;
         private static int _markers;
+
         private static int _retiredGeneration = -1;
 
         internal static void Tick(IntPtr track)
@@ -430,9 +433,14 @@ namespace CustomSong
                 }
             }
 
-            IntPtr details = Memory.Ptr(track + _trackColor);
-            if (_trackColor >= 0 && Memory.LooksLikeObject(details))
-                Memory.WritePtr(area + _areaColor, details);
+            IntPtr current = _areaColor >= 0 ? Memory.Ptr(area + _areaColor) : IntPtr.Zero;
+            if (!Memory.LooksLikeObject(current))
+            {
+                IntPtr fallback = _trackColor >= 0 ? Memory.Ptr(track + _trackColor) : IntPtr.Zero;
+                if (Memory.LooksLikeObject(fallback))
+                    Memory.WritePtr(area + _areaColor, fallback);
+            }
+
             return area;
         }
 

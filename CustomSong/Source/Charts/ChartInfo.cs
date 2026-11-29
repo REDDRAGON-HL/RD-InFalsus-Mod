@@ -19,6 +19,7 @@ namespace CustomSong
         internal string[] Songs;
         internal string[] JacketPaths;
         internal string[] BackgroundPaths;
+        internal string[] AnomalyPaths;
         internal float PreviewStart;
         internal float PreviewEnd;
         internal float[][] Previews;

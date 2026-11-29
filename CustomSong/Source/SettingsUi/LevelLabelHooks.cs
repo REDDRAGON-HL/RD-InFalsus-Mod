@@ -32,6 +32,12 @@ namespace CustomSong
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void PackCardFn(IntPtr self, IntPtr dataAccess, IntPtr current);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void PackSongFn(IntPtr self, IntPtr dataAccess, IntPtr current);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void PackLevelFn(IntPtr self, IntPtr dataAccess, byte difficulty);
         private static NativeHook<CardFn> _card;
         private static NativeHook<ButtonFn> _button;
         private static NativeHook<HudFn> _hud;
@@ -39,6 +45,8 @@ namespace CustomSong
         private static NativeHook<ResultsFn> _results;
         private static NativeHook<TransitionFn> _transition;
         private static NativeHook<PackCardFn> _packCard;
+        private static NativeHook<PackSongFn> _packSong;
+        private static NativeHook<PackLevelFn> _packLevel;
         private static CardFn _cardTramp;
         private static ButtonFn _buttonTramp;
         private static HudFn _hudTramp;
@@ -46,6 +54,8 @@ namespace CustomSong
         private static ResultsFn _resultsTramp;
         private static TransitionFn _transitionTramp;
         private static PackCardFn _packCardTramp;
+        private static PackSongFn _packSongTramp;
+        private static PackLevelFn _packLevelTramp;
 
         internal static bool Install(out int installed, out int attempted)
         {
@@ -60,6 +70,8 @@ namespace CustomSong
             Count(InstallSmallCard());
             Count(InstallResults());
             Count(InstallPackCard());
+            Count(InstallPackSong());
+            Count(InstallPackLevel());
             Count(InstallTransition());
             installed = took;
             attempted = tried;
@@ -74,6 +86,8 @@ namespace CustomSong
             _smallCard?.Detach();
             _results?.Detach();
             _packCard?.Detach();
+            _packSong?.Detach();
+            _packLevel?.Detach();
             _transition?.Detach();
             _card = null;
             _button = null;
@@ -81,6 +95,8 @@ namespace CustomSong
             _smallCard = null;
             _results = null;
             _packCard = null;
+            _packSong = null;
+            _packLevel = null;
             _transition = null;
             _entries.Clear();
         }
@@ -159,6 +175,22 @@ namespace CustomSong
             IntPtr target = MethodResolver.ByRuntime("PackSongCardMember", "_pc", "Game.dll", Pack);
             if (!Attach(ref _packCard, "PackSongCardMember._pc", target, (PackCardFn)PackCardDetour)) return false;
             _packCardTramp = _packCard.Trampoline;
+            return true;
+        }
+
+        private static bool InstallPackSong()
+        {
+            IntPtr target = MethodResolver.ByRuntime("PackSongCardMember", "_ef", "Game.dll", Pack);
+            if (!Attach(ref _packSong, "PackSongCardMember._ef", target, (PackSongFn)PackSongDetour)) return false;
+            _packSongTramp = _packSong.Trampoline;
+            return true;
+        }
+
+        private static bool InstallPackLevel()
+        {
+            IntPtr target = MethodResolver.ByRuntime("PackSongCardMember", "_qc", "Game.dll", Pack);
+            if (!Attach(ref _packLevel, "PackSongCardMember._qc", target, (PackLevelFn)PackLevelDetour)) return false;
+            _packLevelTramp = _packLevel.Trampoline;
             return true;
         }
 
@@ -253,11 +285,40 @@ namespace CustomSong
 
             try
             {
+                long mark = Timing.Now;
                 LevelLabel.PackCard(self, current);
             }
             catch (Exception e)
             {
                 Guard("the pack screen card", e);
+            }
+        }
+
+        private static void PackSongDetour(IntPtr self, IntPtr dataAccess, IntPtr current)
+        {
+            _packSongTramp(self, dataAccess, current);
+
+            try
+            {
+                LevelLabel.PackCard(self, current);
+            }
+            catch (Exception e)
+            {
+                Guard("the pack screen card's level", e);
+            }
+        }
+
+        private static void PackLevelDetour(IntPtr self, IntPtr dataAccess, byte difficulty)
+        {
+            _packLevelTramp(self, dataAccess, difficulty);
+
+            try
+            {
+                LevelLabel.PackCardDifficulty(self);
+            }
+            catch (Exception e)
+            {
+                Guard("the pack screen card's difficulty", e);
             }
         }
 

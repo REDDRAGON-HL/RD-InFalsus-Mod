@@ -43,6 +43,8 @@ namespace CustomSong
             {
                 try
                 {
+                    JacketCatalog.RememberChart(Memory.Text(name, 128));
+
                     if (ChartCatalog.TryServe(name, result))
                     {
                         VaServed++;

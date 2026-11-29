@@ -12,6 +12,9 @@ namespace CustomSong.Auto
         private const double HoldSlackMs = 40.0;
         private readonly Chart _chart;
         private readonly double[] _releaseAtMs = new double[AutoOffsets.Plane.LaneCount];
+        private const double FadeWindowMs = 300.0;
+        private readonly double[] _fadeUntilMs = new double[AutoOffsets.Plane.LaneCount];
+        private readonly double[] _fadeFrom = new double[AutoOffsets.Plane.LaneCount];
         private bool _inherited;
         private bool _clearAll;
         private readonly HashSet<long> _pressed = new HashSet<long>();
@@ -44,23 +47,23 @@ namespace CustomSong.Auto
             }
         }
 
-        internal void LetGo(IntPtr lanes, double tickSeconds)
+        internal void LetGo(IntPtr lanes)
         {
             if (!HoldsAny) return;
             ClearLanes();
-            Release(lanes, tickSeconds, double.PositiveInfinity);
+            Release(lanes, double.PositiveInfinity);
         }
 
-        internal void Tick(IntPtr lanes, double tickSeconds, double nowMs)
+        internal void Tick(IntPtr lanes, double nowMs)
         {
             if (_chart.Revision != _revision) Resync(nowMs);
-            Release(lanes, tickSeconds, nowMs);
-            if (_chart.Loaded) Press(lanes, tickSeconds, nowMs);
+            Release(lanes, nowMs);
+            if (_chart.Loaded) Press(lanes, nowMs);
         }
 
         internal void MarkPressed(long id) => _pressed.Add(id);
 
-        private void Press(IntPtr lanes, double tickSeconds, double nowMs)
+        private void Press(IntPtr lanes, double nowMs)
         {
             ChartNote[] notes = _chart.Notes;
             uint pressedThisTick = 0;
@@ -94,12 +97,12 @@ namespace CustomSong.Auto
                 uint mask = 1u << first;
                 if ((pressedThisTick & mask) != 0) return;
                 pressedThisTick |= mask;
+                _fadeUntilMs[first] = NotHeld;
                 _next++;
                 _pressed.Add(n.NoteId);
                 IntPtr e = AutoMemory.Lane(lanes, first);
                 *(byte*)(e + AutoOffsets.InputLane.PressEdge) = 1;
                 *(byte*)(e + AutoOffsets.InputLane.Held) = 1;
-                *(double*)(e + AutoOffsets.InputLane.LastInput) = tickSeconds;
                 AutoMark.Ran = true;
 
                 _releaseAtMs[first] = Math.Max(_releaseAtMs[first],
@@ -108,7 +111,7 @@ namespace CustomSong.Auto
             }
         }
 
-        private void Release(IntPtr lanes, double tickSeconds, double nowMs)
+        private void Release(IntPtr lanes, double nowMs)
         {
             bool clearAll = _clearAll;
             _clearAll = false;
@@ -116,6 +119,8 @@ namespace CustomSong.Auto
 
             for (int lane = 0; lane < AutoOffsets.Plane.LaneCount; lane++)
             {
+                bool releasing = _releaseAtMs[lane] != NotHeld &&
+                                 (clearAll || nowMs >= _releaseAtMs[lane]);
                 if (clearAll || Expired(lane, nowMs)) _releaseAtMs[lane] = NotHeld;
                 IntPtr e = AutoMemory.Lane(lanes, lane);
                 *(byte*)(e + AutoOffsets.InputLane.PressEdge) = 0;
@@ -124,13 +129,56 @@ namespace CustomSong.Auto
                 if (_releaseAtMs[lane] == NotHeld)
                 {
                     *(byte*)(e + AutoOffsets.InputLane.Held) = 0;
-                    *(double*)(e + AutoOffsets.InputLane.LastInput) = 0.0;
+
+                    if (releasing)
+                    {
+                        double at = Math.Max(Memory.F64(e + AutoOffsets.InputLane.LastInput),
+                                             Memory.F64(e + AutoOffsets.InputLane.JudgeTime));
+
+                        if (!double.IsNaN(at) && at > 0.0)
+                        {
+                            *(double*)(e + AutoOffsets.InputLane.LastInput) = at;
+                            *(double*)(e + AutoOffsets.InputLane.JudgeTime) = at;
+                            _fadeFrom[lane] = at;
+                            _fadeUntilMs[lane] = nowMs + FadeWindowMs;
+                        }
+                    }
+                    else if (clearAll)
+                        *(double*)(e + AutoOffsets.InputLane.LastInput) = 0.0;
                 }
                 else
                 {
                     *(byte*)(e + AutoOffsets.InputLane.Held) = 1;
-                    *(double*)(e + AutoOffsets.InputLane.LastInput) = tickSeconds;
+                    *(byte*)(e + AutoOffsets.InputLane.PressEdge) = 1;
+                    *(byte*)(e + AutoOffsets.InputLane.Consumed) = 1;
                 }
+            }
+        }
+
+        internal void ShowFadeFrame(IntPtr track)
+        {
+            IntPtr engine = Memory.Ptr(track + AutoOffsets.Track.Engine);
+            IntPtr lanes = AutoMemory.InputLanes(engine);
+            if (lanes == IntPtr.Zero) return;
+            double nowMs = Memory.F64(engine + AutoOffsets.Engine.ChartTime) * 1000.0;
+
+            for (int lane = 0; lane < AutoOffsets.Plane.LaneCount; lane++)
+            {
+                bool held = _releaseAtMs[lane] != NotHeld;
+                bool fading = _fadeUntilMs[lane] != NotHeld && nowMs <= _fadeUntilMs[lane];
+                if (!held && !fading) continue;
+                IntPtr e = AutoMemory.Lane(lanes, lane);
+
+                if (held)
+                {
+                    *(byte*)(e + AutoOffsets.InputLane.PressEdge) = 1;
+                    *(byte*)(e + AutoOffsets.InputLane.Consumed) = 1;
+                    *(byte*)(e + AutoOffsets.InputLane.Held) = 1;
+                    continue;
+                }
+
+                *(double*)(e + AutoOffsets.InputLane.LastInput) = _fadeFrom[lane];
+                *(double*)(e + AutoOffsets.InputLane.JudgeTime) = _fadeFrom[lane];
             }
         }
 

@@ -26,6 +26,7 @@ namespace CustomSong.Auto
         private static LeaveFn _leave;
         private static IntPtr _finishInfo;
         internal static long Skips;
+        private static int TransitionLogs;
         private const string OptInName = ".skip-autoplay-results";
         private static bool? _askedFor;
 
@@ -94,6 +95,12 @@ namespace CustomSong.Auto
             {
                 string from = Memory.Text(unloadName);
                 string to = Memory.Text(loadName);
+
+                if (TransitionLogs < 3)
+                {
+                    TransitionLogs++;
+                }
+
                 CustomSongCore.OnSceneTransition(to);
                 ReplayCore.OnTransition(from, to);
                 if (from == ResultsScene && to == GameplayScene) ReplayScreen.RetryStarting();

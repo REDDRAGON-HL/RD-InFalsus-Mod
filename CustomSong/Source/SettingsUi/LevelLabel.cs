@@ -10,6 +10,7 @@ namespace CustomSong
         private const int CardTitles = 0x90;
         private const int CardArtists = 0xA0;
         private const int ButtonLevels = 0x48;
+        private const int ButtonDifficulty = 0x28;
         private const int HudLevels = 0x68;
         private const int HudTitle = 0x30;
         private const int TransitionLevels = 0x90;
@@ -129,8 +130,16 @@ namespace CustomSong
             }
         }
 
+        internal static void PackCardDifficulty(IntPtr card)
+        {
+            if (!Memory.LooksLikeObject(card)) return;
+            IntPtr current = Memory.Ptr(card + PackCardViewModel);
+            if (Memory.LooksLikeObject(current)) PackCard(card, current);
+        }
+
         private const int PackCardRating = 0x38;
         private const int PackCardNames = 0x80;
+        private const int PackCardViewModel = 0x98;
 
         internal static void Card(IntPtr card, IntPtr current)
         {
@@ -155,8 +164,9 @@ namespace CustomSong
         internal static void Button(IntPtr button, int rating)
         {
             if (!Memory.LooksLikeObject(button)) return;
-            CurrentSelection(out string baseName, out byte difficulty);
-            int index = IndexOf(difficulty);
+            CurrentSelection(out string baseName, out byte selected);
+            int index = IndexOf(Memory.U8(button + ButtonDifficulty));
+            if (index < 0) index = IndexOf(selected);
             string label = LabelOf(baseName, index, out int known);
             if (label != null && (known <= 0 || known != rating)) return;
             IntPtr texts = Memory.Ptr(button + ButtonLevels);

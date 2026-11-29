@@ -44,6 +44,7 @@ namespace CustomSong
         }
 
         private static readonly Dictionary<IntPtr, Layout> _layouts = new Dictionary<IntPtr, Layout>();
+        private static readonly HashSet<IntPtr> _unreadable = new HashSet<IntPtr>();
         private static readonly Dictionary<IntPtr, Applied> _applied = new Dictionary<IntPtr, Applied>();
 
         private static readonly Dictionary<(IntPtr Source, uint Rgba, bool EdgeGlow), IntPtr> _clones =
@@ -186,7 +187,7 @@ namespace CustomSong
         {
             IntPtr klass = IL2CPP.il2cpp_object_get_class(pool);
             if (klass == IntPtr.Zero) return null;
-            if (_layouts.TryGetValue(klass, out Layout known)) return known.Ready ? known : null;
+            if (_layouts.TryGetValue(klass, out Layout known) && known.Ready) return known;
             var layout = new Layout();
             try
             {
@@ -225,14 +226,19 @@ namespace CustomSong
                 NoteFailure("pool layout", e);
             }
 
-            _layouts[klass] = layout;
-            if (!layout.Ready)
-                {
-                ModLog.Warn("scene rows: the sky-area pools could not be read in this build; " +
-                            "setcolor and hidegroup will do nothing");
-                }
+            if (layout.Ready)
+            {
+                _layouts[klass] = layout;
+                return layout;
+            }
 
-            return layout.Ready ? layout : null;
+            if (_unreadable.Add(klass))
+            {
+                ModLog.Warn("scene rows: the sky-area pools are not readable yet; " +
+                            "setcolor and hidegroup wait for them");
+            }
+
+            return null;
         }
 
         private static int Field(IntPtr klass, string name)
@@ -459,6 +465,7 @@ namespace CustomSong
         {
             _retiredGeneration = -1;
             Forget();
+            SceneDirectives.Clear();
             NoInputSky.Forget();
             TrackDisplay.Forget();
             OverlayText.Clear();
@@ -519,6 +526,7 @@ namespace CustomSong
             _applied.Clear();
             _clones.Clear();
             _layouts.Clear();
+            _unreadable.Clear();
             _colors.Clear();
             _hidden.Clear();
             _probed = false;

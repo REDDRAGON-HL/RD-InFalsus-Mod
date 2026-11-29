@@ -301,9 +301,15 @@ namespace CustomSong
                 {
                     string why = null;
                     var entry = default(BackgroundCatalog.Entry);
-                    bool armed = CurrentSong.TryReadSong(out IntPtr song) &&
-                                 BackgroundCatalog.Find(song, CurrentSong.Difficulty(),
+
+                    bool armed = JacketCatalog.PlayingBase != null &&
+                                 BackgroundCatalog.Find(JacketCatalog.PlayingBase,
+                                                        JacketCatalog.PlayingDifficulty,
                                                         out entry, out why);
+
+                    if (!armed && CurrentSong.TryReadSong(out IntPtr song))
+                        armed = BackgroundCatalog.Find(song, CurrentSong.Difficulty(),
+                                                       out entry, out why);
 
                     if (armed)
                     {

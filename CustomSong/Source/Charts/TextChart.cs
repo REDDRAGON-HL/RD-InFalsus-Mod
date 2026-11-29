@@ -485,13 +485,13 @@ namespace CustomSong
                 if (inBlock && blockNoInput && (command == "track" || command == "bpm"))
                 {
                     if (command == "track" && args.Length >= 2 &&
-                        Int(args[0], out int at) && Num(args[1], out double speed))
+                        Ms(args[0], out int at) && Num(args[1], out double speed))
                     {
                         if (currentGroup != 0) GroupSpeed(chart, currentGroup, at, speed);
                         else chart.Events.Add(new Event { Type = 0, TimeMs = at, Number = speed, HasNumber = true });
                     }
                     else if (command == "bpm" && args.Length >= 2 &&
-                             Int(args[0], out int beat) && Num(args[1], out double tempo) && chart.Bpm > 0)
+                             Ms(args[0], out int beat) && Num(args[1], out double tempo) && chart.Bpm > 0)
                     {
                         if (currentGroup != 0) GroupSpeed(chart, currentGroup, beat, tempo / chart.Bpm);
                         else
@@ -519,7 +519,7 @@ namespace CustomSong
                     case "bomb":
                     {
                         if (args.Length < 3 ||
-                            !Int(args[0], out int ms) || !Int(args[1], out int width) || !Int(args[2], out int lane))
+                            !Ms(args[0], out int ms) || !Int(args[1], out int width) || !Int(args[2], out int lane))
                             return Fail($"{command}(ms, width, lane)", out reason);
 
                         chart.Notes.Add(new Note
@@ -538,8 +538,8 @@ namespace CustomSong
                     case "hold":
                     {
                         if (args.Length < 4 ||
-                            !Int(args[0], out int ms) || !Int(args[1], out int lane) ||
-                            !Int(args[2], out int width) || !Int(args[3], out int duration))
+                            !Ms(args[0], out int ms) || !Int(args[1], out int lane) ||
+                            !Int(args[2], out int width) || !Ms(args[3], out int duration))
                             return Fail("hold(ms, lane, width, duration)", out reason);
 
                         chart.Notes.Add(new Note
@@ -557,7 +557,7 @@ namespace CustomSong
                     case "flick":
                     {
                         if (args.Length < 5 ||
-                            !Int(args[0], out int ms) || !Int(args[1], out int x) ||
+                            !Ms(args[0], out int ms) || !Int(args[1], out int x) ||
                             !Int(args[2], out int split) || !Int(args[3], out int width) ||
                             !Int(args[4], out int kind))
                             return Fail("flick(ms, x, split, width, type)", out reason);
@@ -583,7 +583,13 @@ namespace CustomSong
                                         out reason);
                         int[] v = new int[args.Length];
                         for (int i = 0; i < args.Length; i++)
-                            if (!Int(args[i], out v[i])) return Fail("skyarea with a non-number", out reason);
+                        {
+                            bool ok = i == 0 || i == 9
+                                ? Ms(args[i], out v[i])
+                                : Int(args[i], out v[i]);
+                            if (!ok) return Fail("skyarea with a non-number", out reason);
+                        }
+
                         if (args.Length == 11) skyGroup = v[10];
                         else if (lastEnd == int.MinValue || Math.Abs(v[0] - lastEnd) > 2) skyGroup++;
                         lastEnd = v[0] + v[9];
@@ -606,7 +612,7 @@ namespace CustomSong
                     case "skynote":
                     {
                         if (args.Length < 4 ||
-                            !Int(args[0], out int at) || !Int(args[1], out int centre) ||
+                            !Ms(args[0], out int at) || !Int(args[1], out int centre) ||
                             !Int(args[2], out int split) || !Int(args[3], out int wide))
                             return Fail("skynote(ms, centre, split, width)", out reason);
                         if (split == 0) split = 1;
@@ -647,7 +653,7 @@ namespace CustomSong
                     case "track":
                     {
                         if (args.Length < 2 ||
-                            !Int(args[0], out int at) || !Num(args[1], out double speed))
+                            !Ms(args[0], out int at) || !Num(args[1], out double speed))
                             return Fail("track(ms, speed)", out reason);
 
                         if (currentGroup != 0)
@@ -669,7 +675,7 @@ namespace CustomSong
                     case "bpm":
                     {
                         if (args.Length < 2 ||
-                            !Int(args[0], out int at) || !Num(args[1], out double tempo))
+                            !Ms(args[0], out int at) || !Num(args[1], out double tempo))
                             return Fail("bpm(ms, bpm[, beats[, mode]])", out reason);
                         double beats = 4.0;
                         if (args.Length > 2 && !Num(args[2], out beats)) beats = 4.0;
@@ -697,7 +703,7 @@ namespace CustomSong
                     case "lane":
                     {
                         if (args.Length < 3 ||
-                            !Int(args[0], out int at) || !Int(args[1], out int lane) ||
+                            !Ms(args[0], out int at) || !Int(args[1], out int lane) ||
                             !Int(args[2], out int on))
                             return Fail("lane(ms, lane, enabled)", out reason);
 
@@ -713,7 +719,7 @@ namespace CustomSong
                     case "hidegroup":
                     {
                         if (args.Length != 2 ||
-                            !Int(args[0], out int at) || !Int(args[1], out int flag))
+                            !Ms(args[0], out int at) || !Int(args[1], out int flag))
                             return Fail("hidegroup(ms, flag)", out reason);
                         if (flag != 0 && flag != 1)
                             return Fail("hidegroup flag 0 or 1", out reason);
@@ -739,7 +745,7 @@ namespace CustomSong
                     case "setcolor":
                     {
                         if (args.Length < 3 || args.Length > 4 ||
-                            !Int(args[0], out int at) || !Int(args[1], out int group))
+                            !Ms(args[0], out int at) || !Int(args[1], out int group))
                             return Fail("setcolor(ms, group, #RRGGBB[AA][, edgeGlow])", out reason);
                         if (!Hex(args[2], out uint rgba))
                             return Fail("setcolor colour #RRGGBB or #RRGGBBAA", out reason);
@@ -760,13 +766,13 @@ namespace CustomSong
 
                     case "scenecontrol":
                     {
-                        if (args.Length < 2 || !Int(args[0], out int at))
+                        if (args.Length < 2 || !Ms(args[0], out int at))
                             return Fail("scenecontrol(ms, mode, ...)", out reason);
                         string mode = args[1].Trim().ToLowerInvariant();
                         if (mode == "trackdisplay")
                         {
                             if (args.Length != 4 ||
-                                !Int(args[2], out int duration) || !Int(args[3], out int alpha))
+                                !Ms(args[2], out int duration) || !Int(args[3], out int alpha))
                                 return Fail("scenecontrol(ms, trackdisplay, durationMs, alpha)", out reason);
                             if (duration < 0 || alpha < 0 || alpha > 255)
                                 return Fail("trackdisplay duration >= 0 and alpha 0..255", out reason);
@@ -804,11 +810,11 @@ namespace CustomSong
 
                     case "trackmove":
                     {
-                        if (args.Length != 9 || !Int(args[0], out int at) ||
+                        if (args.Length != 9 || !Ms(args[0], out int at) ||
                             !Num(args[1], out double x) || !Num(args[2], out double y) ||
                             !Num(args[3], out double z) || !Num(args[4], out double xoz) ||
                             !Num(args[5], out double yoz) || !Num(args[6], out double xoy) ||
-                            !Int(args[7], out int ease) || !Int(args[8], out int duration))
+                            !Int(args[7], out int ease) || !Ms(args[8], out int duration))
                             return Fail("trackmove(ms, x,y,z, xoz,yoz,xoy, ease, durationMs)", out reason);
                         if (ease < 0 || ease > 3)
                             return Fail("trackmove ease 0..3", out reason);
@@ -830,7 +836,7 @@ namespace CustomSong
                     case "showtext":
                     {
                         if (args.Length < 2 || args.Length > 3 ||
-                            !Int(args[0], out int at) || !Int(args[1], out int id))
+                            !Ms(args[0], out int at) || !Int(args[1], out int id))
                             return Fail("showtext(ms, id[, size])", out reason);
                         int size = 0;
                         if (args.Length == 3 && !Int(args[2], out size))
@@ -848,7 +854,7 @@ namespace CustomSong
 
                     case "audiooffset":
                     {
-                        if (args.Length != 1 || !Int(args[0], out int offset))
+                        if (args.Length != 1 || !Ms(args[0], out int offset))
                             return Fail("audiooffset(ms)", out reason);
                         if (audioOffsetSeen) break;
                         audioOffsetSeen = true;
@@ -1246,6 +1252,17 @@ namespace CustomSong
             bool parsed = double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture,
                                           out double number);
             value = parsed ? (int)number : 0;
+            return parsed;
+        }
+
+        private static bool Ms(string text, out int value)
+        {
+            if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
+                return true;
+
+            bool parsed = double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture,
+                                          out double number);
+            value = parsed ? (int)Math.Round(number, MidpointRounding.AwayFromZero) : 0;
             return parsed;
         }
 

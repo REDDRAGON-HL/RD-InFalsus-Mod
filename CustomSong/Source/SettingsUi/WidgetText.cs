@@ -239,7 +239,8 @@ namespace CustomSong
             }
 
             string words = rating.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (borrowed || !Shows(text, words)) Write(text, words);
+            if (!borrowed && Shows(text, words)) return;
+            Write(text, words);
             Relayout(node);
         }
 
@@ -264,12 +265,9 @@ namespace CustomSong
                     continue;
                 }
 
-                if (borrowed || !Shows(text, words))
-                {
-                    Write(text, words);
-                    restored++;
-                }
-
+                if (!borrowed && Shows(text, words)) continue;
+                Write(text, words);
+                restored++;
                 Relayout(node);
             }
 

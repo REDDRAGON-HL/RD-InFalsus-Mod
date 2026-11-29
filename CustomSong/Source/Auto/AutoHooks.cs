@@ -1,7 +1,9 @@
+extern alias UnityEngineCore;
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Il2CppInterop.Runtime.InteropTypes;
+using UnityEngineCore::UnityEngine;
 using CustomSong.Replay;
 
 namespace CustomSong.Auto
@@ -61,7 +63,7 @@ namespace CustomSong.Auto
 
             Count(HarmonyHooks.Patch(
                 HarmonyHooks.Target("Track", "Update", "ifapp.Game.Scenes.Game"),
-                null,
+                HarmonyHooks.Handler(typeof(AutoHooks), nameof(UpdatePrefix)),
                 HarmonyHooks.Handler(typeof(AutoHooks), nameof(UpdatePostfix))));
             ModLog.Load($"autoplay: {installed}/{attempted} hooks installed");
             if (installed < attempted)
@@ -118,8 +120,8 @@ namespace CustomSong.Auto
 
             try
             {
-                if (!Faulted) AutoSong.Frame(self, __0);
-                else AutoSong.LetGo(self, __0);
+                if (!Faulted) AutoSong.Frame(self);
+                else AutoSong.LetGo(self);
                 ReplayCore.Frame(self, __0);
             }
             catch (Exception e)
@@ -246,15 +248,69 @@ namespace CustomSong.Auto
             ReplayCore.Hb(AutoSong.Current.Engine, chartTime * 1000.0);
         }
 
+        private static IntPtr _track;
+        private static IntPtr _keyIndicator;
+        private static bool _keyIndicatorMissing;
+
+        internal static void KeyIndicator(int lane, bool pressed)
+        {
+            IntPtr track = _track;
+            if (track == IntPtr.Zero || !Memory.LooksLikeObject(track)) return;
+            if (lane < 0 || lane >= AutoOffsets.Plane.LaneCount) return;
+
+            if (_keyIndicator == IntPtr.Zero && !_keyIndicatorMissing)
+            {
+                _keyIndicator = MethodResolver.ByName("Track", "_GBA");
+                if (_keyIndicator == IntPtr.Zero && GameAssembly.Base != IntPtr.Zero)
+                    _keyIndicator = GameAssembly.Base + 0x674E20;
+
+                if (_keyIndicator == IntPtr.Zero)
+                {
+                    _keyIndicatorMissing = true;
+                    ModLog.Warn("autoplay: Track._GBA not found; the key indicators stay " +
+                                       "dark");
+                    return;
+                }
+            }
+            if (_keyIndicatorMissing) return;
+
+            try
+            {
+                ((delegate* unmanaged[Cdecl]<IntPtr, int, byte, IntPtr, void>)_keyIndicator)(
+                    track, lane, pressed ? (byte)1 : (byte)0, IntPtr.Zero);
+            }
+            catch (Exception e)
+            {
+                ModLog.Warn("autoplay: the key indicator could not be set: " + ModLog.Describe(e));
+            }
+        }
+
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
         private static void TrackOnEnableDetour(IntPtr self)
         {
             Hooks.Alive("Track.OnEnable");
+            _track = self;
             _trackOnEnableTramp(self);
 
             try
             {
                 JudgementPoint.SuppressAt(self);
+            }
+            catch (Exception e)
+            {
+                JudgementPoint.NoteFailure(e);
+            }
+        }
+
+        private static void UpdatePrefix(Il2CppObjectBase __instance)
+        {
+            Hooks.Alive("Track.Update");
+
+            try
+            {
+                _track = HarmonyHooks.Pointer(__instance);
+                if (!Memory.LooksLikeObject(_track)) return;
+                if (Writing) AutoSong.Current.Floor.ShowFadeFrame(_track);
             }
             catch (Exception e)
             {
@@ -268,7 +324,8 @@ namespace CustomSong.Auto
 
             try
             {
-                JudgementPoint.KeepOff(HarmonyHooks.Pointer(__instance));
+                _track = HarmonyHooks.Pointer(__instance);
+                JudgementPoint.KeepOff(_track);
             }
             catch (Exception e)
             {

@@ -10,7 +10,6 @@ namespace CustomSong.Auto
         internal static AutoSong Current { get; private set; } = new AutoSong(IntPtr.Zero);
         private readonly IntPtr _owner;
         private double _lastMs = -1.0;
-        internal double TickSeconds;
         internal IntPtr Engine;
         internal Chart Chart { get; } = new Chart();
         internal Floor Floor { get; }
@@ -31,25 +30,22 @@ namespace CustomSong.Auto
                 AutoMark.Ran = false;
                 AutoResults.BlockParticles(AutoSwitch.On);
                 IntPtr engine = Current.Engine;
-                double tickSeconds = Current.TickSeconds;
                 Current = new AutoSong(lnp, Current.Floor);
                 Current.Engine = engine;
-                Current.TickSeconds = tickSeconds;
                 ReplayCore.OnSong();
             }
 
             Current.Chart.TryLoad(lnp, chartSeconds * 1000.0);
         }
 
-        internal static void Frame(IntPtr engine, double seconds)
+        internal static void Frame(IntPtr engine)
         {
-            Current.TickSeconds = seconds;
             Current.Engine = engine;
             if (!Memory.LooksLikeObject(engine)) return;
-            FrameAt(engine, Memory.F64(engine + AutoOffsets.Engine.ChartTime) * 1000.0, seconds);
+            FrameAt(engine, Memory.F64(engine + AutoOffsets.Engine.ChartTime) * 1000.0);
         }
 
-        internal static void FrameAt(IntPtr engine, double nowMs, double seconds)
+        internal static void FrameAt(IntPtr engine, double nowMs)
         {
             if (!Memory.LooksLikeObject(engine)) return;
             if (nowMs <= 0.0) return;
@@ -63,10 +59,9 @@ namespace CustomSong.Auto
 
             AutoSong song = Current;
             song._lastMs = nowMs;
-            song.TickSeconds = seconds;
             song.Engine = engine;
-            if (AutoHooks.Writing) song.Play(engine, seconds, nowMs);
-            else song.LetGoLanes(engine, seconds);
+            if (AutoHooks.Writing) song.Play(engine, nowMs);
+            else song.LetGoLanes(engine);
         }
 
         private static bool IsRestart(Chart chart, double dropMs, double nowMs)
@@ -77,21 +72,21 @@ namespace CustomSong.Auto
             return nowMs <= opening;
         }
 
-        internal static void LetGo(IntPtr engine, double seconds) => Current.LetGoLanes(engine, seconds);
+        internal static void LetGo(IntPtr engine) => Current.LetGoLanes(engine);
 
-        private void LetGoLanes(IntPtr engine, double seconds)
+        private void LetGoLanes(IntPtr engine)
         {
             if (!Floor.HoldsAny) return;
             IntPtr lanes = AutoMemory.InputLanes(engine);
-            if (lanes != IntPtr.Zero) Floor.LetGo(lanes, seconds);
+            if (lanes != IntPtr.Zero) Floor.LetGo(lanes);
         }
 
-        private void Play(IntPtr engine, double seconds, double nowMs)
+        private void Play(IntPtr engine, double nowMs)
         {
             Sky.AimAtBar(Chart, nowMs);
             Sky.Hold(engine);
             IntPtr lanes = AutoMemory.InputLanes(engine);
-            if (lanes != IntPtr.Zero) Floor.Tick(lanes, seconds, nowMs);
+            if (lanes != IntPtr.Zero) Floor.Tick(lanes, nowMs);
         }
     }
 }

@@ -7,58 +7,24 @@ namespace CustomSong
 {
     internal static unsafe class ClearScore
     {
-        private const int RvaAddRow = 0x6F4EB0;
-        private const int TextSize = 0x50;
-        private static delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, void> _addRow;
-        private static delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr> _createText;
-
-        private static IntPtr TextSetter()
-        {
-            IntPtr klass = Il2CppInterop.Runtime.IL2CPP.GetIl2CppClass("FastText.dll", "FastText", "FastText");
-            if (klass == IntPtr.Zero) return IntPtr.Zero;
-
-            try
-            {
-                Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_class_init(klass);
-                IntPtr iter = IntPtr.Zero;
-                IntPtr method;
-                while ((method = Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_methods(klass, ref iter)) != IntPtr.Zero)
-                {
-                    if (Il2CppInterop.Runtime.IL2CPP.il2cpp_method_get_name_(method) != "SetText") continue;
-                    if ((int)Il2CppInterop.Runtime.IL2CPP.il2cpp_method_get_param_count(method) != 2) continue;
-                    IntPtr type = Il2CppInterop.Runtime.IL2CPP.il2cpp_method_get_param(method, 0);
-                    if (type == IntPtr.Zero) continue;
-                    IntPtr typeClass = Il2CppInterop.Runtime.IL2CPP.il2cpp_class_from_type(type);
-                    if (typeClass == IntPtr.Zero) continue;
-                    if (Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_name_(typeClass) != "TextParameters") continue;
-                    return method;
-                }
-
-                ModLog.Warn("clear score: no SetText(TextParameters) among FastText's methods");
-            }
-            catch (Exception e)
-            {
-                ModLog.Warn("clear score: the text setter could not be walked: " + ModLog.Describe(e));
-            }
-
-            return IntPtr.Zero;
-        }
-
-        private static delegate* unmanaged[Cdecl]<IntPtr, IntPtr, int, void> _setText;
-        private static bool _asked;
-        private static bool _failed;
+        private static IntPtr _bodyText;
+        private static IntPtr _bodyHandle;
+        private static bool _pressed;
         private static bool _said;
 
         internal static void AfterMenuBuilt(Il2CppObjectBase __instance)
         {
-            if (_failed) return;
-            if (!Resolve()) return;
-
             try
             {
                 IntPtr container = HarmonyHooks.Pointer(__instance);
                 if (!Memory.LooksLikeObject(container)) return;
-                Add(container);
+                IntPtr body = HelpRow.Add(container, Caption, Slot());
+                if (body == IntPtr.Zero) return;
+
+                if (_bodyHandle != IntPtr.Zero)
+                    Il2CppInterop.Runtime.IL2CPP.il2cpp_gchandle_free(_bodyHandle);
+                _bodyText = body;
+                _bodyHandle = Il2CppInterop.Runtime.IL2CPP.il2cpp_gchandle_new(body, false);
 
                 if (!_said)
                 {
@@ -67,17 +33,8 @@ namespace CustomSong
             }
             catch (Exception e)
             {
-                Fail(ModLog.Describe(e));
+                ModLog.Warn("clear score: the row could not be added: " + ModLog.Describe(e));
             }
-        }
-
-        private static void Add(IntPtr container)
-        {
-            byte* title = stackalloc byte[TextSize];
-            byte* body = stackalloc byte[TextSize];
-            Fill(title, Caption);
-            Fill(body, Slot());
-            _addRow(container, (IntPtr)title, (IntPtr)body, IntPtr.Zero);
         }
 
         private const string Caption = "清除成绩";
@@ -96,13 +53,6 @@ namespace CustomSong
             {
                 return "";
             }
-        }
-
-        private static void Fill(byte* block, string words)
-        {
-            new Span<byte>(block, TextSize).Clear();
-            if (words == null || _createText == null) return;
-            _createText((IntPtr)block, Il2CppInterop.Runtime.IL2CPP.ManagedStringToIl2Cpp(words));
         }
 
         internal static bool Install()
@@ -157,7 +107,7 @@ namespace CustomSong
             {
                 IntPtr closure = HarmonyHooks.Pointer(__instance);
                 if (closure == IntPtr.Zero) return;
-                if (Memory.Ptr(closure + ClosureAction) != IntPtr.Zero) return;
+                if (!_pressed || !HelpRow.Pressed(closure, _bodyText)) return;
                 Forget();
             }
             catch (Exception e)
@@ -166,7 +116,6 @@ namespace CustomSong
             }
         }
 
-        private const int ClosureAction = 0x60;
         private static ushort _songId;
         private static byte _flag;
         private static bool _aimed;
@@ -246,13 +195,16 @@ namespace CustomSong
 
         private static void AfterPress(Il2CppObjectBase __instance)
         {
+            _pressed = false;
+
             try
             {
                 IntPtr closure = HarmonyHooks.Pointer(__instance);
                 if (closure == IntPtr.Zero) return;
-                if (Memory.Ptr(closure + ClosureAction) != IntPtr.Zero) return;
+                if (!HelpRow.Pressed(closure, _bodyText)) return;
+                _pressed = true;
                 Remember();
-                Reword();
+                HelpRow.Reword(Question);
             }
             catch (Exception e)
             {
@@ -261,25 +213,6 @@ namespace CustomSong
             }
         }
 
-        private static void Reword()
-        {
-            IntPtr modal = Modal();
-            if (!Memory.LooksLikeObject(modal)) return;
-            byte* words = stackalloc byte[TextSize];
-            Fill(words, Question);
-            Buffer.MemoryCopy(words, (void*)(modal + TitleBlock), TextSize, TextSize);
-            Buffer.MemoryCopy(words, (void*)(modal + BodyBlock), TextSize, TextSize);
-            if (_setText == null) return;
-            IntPtr heading = Memory.Ptr(modal + HeadingText);
-            if (Memory.LooksLikeObject(heading)) _setText(heading, (IntPtr)words, 0);
-            IntPtr second = Memory.Ptr(modal + SecondText);
-            if (Memory.LooksLikeObject(second)) _setText(second, (IntPtr)words, 0);
-        }
-
-        private const int TitleBlock = 0x128;
-        private const int BodyBlock = 0x178;
-        private const int HeadingText = 0xB8;
-        private const int SecondText = 0xC0;
         private const string Question = "确定删除该谱成绩？";
         private const int ResultsHistory = 0x18;
         private const int ResultsHighscores = 0x10;
@@ -398,63 +331,6 @@ namespace CustomSong
             if (!Memory.LooksLikeObject(list)) return IntPtr.Zero;
             IntPtr klass = Il2CppInterop.Runtime.IL2CPP.il2cpp_object_get_class(list);
             return klass == IntPtr.Zero ? IntPtr.Zero : ScoreStore.MethodOn(klass, methodName, parameters);
-        }
-
-        private static IntPtr Modal()
-        {
-            IntPtr klass = FieldResolver.ClassPointer("UiModal");
-            if (klass == IntPtr.Zero) return IntPtr.Zero;
-            IntPtr statics = FieldResolver.Statics(klass);
-            if (statics == IntPtr.Zero) return IntPtr.Zero;
-            return Memory.Ptr(statics);
-        }
-
-        private static bool Resolve()
-        {
-            if (_asked) return _createText != null && _addRow != null;
-            _asked = true;
-            IntPtr add = MethodResolver.ByName("TutorialReplayContainer", "_VJ");
-            if (add == IntPtr.Zero)
-                add = MethodResolver.ByRuntime("TutorialReplayContainer", "_VJ", "Game.dll",
-                                               "ifapp.Game.Scenes");
-            if (add == IntPtr.Zero && GameAssembly.Base != IntPtr.Zero)
-                add = GameAssembly.Base + RvaAddRow;
-            IntPtr create = MethodResolver.ByRuntime("TextParameters", "CreateDirectString", "Str", "Str");
-            IntPtr text = TextSetter();
-
-            if (add == IntPtr.Zero)
-            {
-                Fail("the menu's row entry was not found");
-                return false;
-            }
-
-            if (create == IntPtr.Zero)
-            {
-                Fail("the game's own string-to-parameters builder was not found");
-                return false;
-            }
-
-            _addRow = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, void>)add;
-            _createText = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr>)create;
-
-            if (text != IntPtr.Zero)
-                _setText = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, int, void>)*(IntPtr*)text;
-            else
-                {
-                ModLog.Warn("clear score: the box keeps the game's own words");
-                }
-
-            _length = null;
-            _item = null;
-            _removeAt = null;
-            return true;
-        }
-
-        private static void Fail(string why)
-        {
-            if (_failed) return;
-            _failed = true;
-            ModLog.Warn("clear score: the menu row was not added: " + why);
         }
     }
 }

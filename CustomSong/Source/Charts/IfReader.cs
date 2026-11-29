@@ -11,6 +11,7 @@ namespace CustomSong
         private static readonly string[] AudioExtensions = { ".wav", ".mp3", ".ogg" };
         internal static readonly string[] ImageExtensions = { ".png", ".jpg", ".jpeg" };
         internal static readonly string[] BackgroundExtensions = { ".png", ".mp4" };
+        internal static readonly string[] AnomalyExtensions = { ".mp4", ".webm", ".mov" };
         internal const string InfoFileName = "if";
 
         private static readonly JsonDocumentOptions JsonOptions = new JsonDocumentOptions
@@ -86,6 +87,7 @@ namespace CustomSong
             built.SongPath = built.Songs[0];
             if (!Jackets(root, folder, out built.JacketPaths, out reason)) return false;
             if (!Backgrounds(root, folder, out built.BackgroundPaths, out reason)) return false;
+            if (!Anomalies(root, folder, out built.AnomalyPaths, out reason)) return false;
             if (!Previews(root, out built.Previews, out reason)) return false;
             built.PreviewStart = built.Previews[0][0];
             built.PreviewEnd = built.Previews[0][1];
@@ -444,6 +446,54 @@ namespace CustomSong
 
         private static bool Jackets(JsonElement root, string folder, out string[] paths, out string reason) =>
             OneOrFour(root, folder, "jacket", ImageExtensions, false, out paths, out reason);
+
+        private static bool Anomalies(JsonElement root, string folder, out string[] paths, out string reason)
+        {
+            paths = null;
+            reason = null;
+
+            if (!root.TryGetProperty("anomaly", out JsonElement token) ||
+                token.ValueKind == JsonValueKind.Null) return true;
+
+            if (token.ValueKind == JsonValueKind.Object)
+            {
+                if (!token.TryGetProperty("video", out token) || token.ValueKind == JsonValueKind.Null)
+                    return true;
+            }
+
+            if (token.ValueKind == JsonValueKind.String)
+            {
+                if (!LocalFileAt(folder, "anomaly", token.GetString(), AnomalyExtensions,
+                                 out string single, out reason)) return false;
+                var same = new string[ChartInfo.Difficulties];
+                for (int i = 0; i < same.Length; i++) same[i] = single;
+                paths = same;
+                return true;
+            }
+
+            if (token.ValueKind != JsonValueKind.Array || token.GetArrayLength() != ChartInfo.Difficulties)
+            {
+                return false;
+            }
+
+            var result = new string[ChartInfo.Difficulties];
+            for (int i = 0; i < result.Length; i++)
+            {
+                JsonElement item = token[i];
+                if (item.ValueKind == JsonValueKind.Null) continue;
+
+                if (item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString()))
+                {
+                    return false;
+                }
+
+                if (!LocalFileAt(folder, "anomaly", item.GetString(), AnomalyExtensions,
+                                 out result[i], out reason)) return false;
+            }
+
+            paths = result;
+            return true;
+        }
 
         private static bool Backgrounds(JsonElement root, string folder, out string[] paths, out string reason)
         {

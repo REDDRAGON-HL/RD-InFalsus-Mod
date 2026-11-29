@@ -57,6 +57,9 @@ namespace CustomSong
             {
                 int notes = Count(chart, TupleNotes);
                 int events = Count(chart, TupleEvents);
+                string chartName = Memory.Text(name, 128);
+                JacketCatalog.RememberChart(chartName);
+
                 _chartSetupTramp(self, name, id, chart, sourceText, flag);
                 HideSkyNoteSquares(self);
             }

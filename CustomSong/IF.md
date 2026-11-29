@@ -14,7 +14,19 @@
   "charter": "charter",                        //谱师
   "chart": "chart.spc",                       //谱面文件（明文 .spc / .json 会自动转换）
   "lv": 15,                                   //谱面难度，必须是 JSON 数字
-  "copyright": "© copyright"             //曲目卡片下方的版权行；为可选参数
+  "copyright": "© copyright",            //曲目卡片下方的版权行；为可选参数
+  "anomaly": "pv.mp4"                     //解锁动画，为可选参数
+}
+```
+
+### 解锁动画 `anomaly`（可选）
+问号菜单里「异象回放」那一行会先把这个视频播完，再照常开局。不写就不播。
+可以写成四难度各一份的数组（`[null, null, null, "pv.mp4"]`），也可以和 `background` 用同一个文件。
+
+```json
+{
+  "id": "id",
+  "anomaly": "pv.mp4"
 }
 ```
 
