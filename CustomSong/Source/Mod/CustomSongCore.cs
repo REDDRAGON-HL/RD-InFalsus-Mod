@@ -9,7 +9,7 @@ namespace CustomSong
 {
     internal static class CustomSongCore
     {
-        internal const string Version = "1.1.5";
+        internal const string Version = "1.2.2";
         private static List<ChartPack> _packs = new List<ChartPack>();
         private static bool _registered;
         private static bool _visualsWaitingLogged;

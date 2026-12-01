@@ -88,6 +88,7 @@ namespace CustomSong
             IntPtr clone = JacketFactory.CloneFrom(gameMaterial, out reason);
             if (clone == IntPtr.Zero) return IntPtr.Zero;
             if (!Show(clone, _texture, out reason)) return IntPtr.Zero;
+            JacketFactory.StretchMainTexture(clone);
             _material = clone;
             return clone;
         }

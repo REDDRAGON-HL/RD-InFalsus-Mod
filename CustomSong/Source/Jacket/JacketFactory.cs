@@ -445,6 +445,24 @@ namespace CustomSong
             return Invoke(setter, material, args, 1, out reason);
         }
 
+        internal static unsafe void StretchMainTexture(IntPtr material)
+        {
+            SetVector2(material, "set_mainTextureScale", 1f, 1f);
+            SetVector2(material, "set_mainTextureOffset", 0f, 0f);
+        }
+
+        private static unsafe void SetVector2(IntPtr material, string name, float x, float y)
+        {
+            IntPtr setter = Entry(_materialClass, name, 1);
+            if (setter == IntPtr.Zero) return;
+            float* value = stackalloc float[2];
+            value[0] = x;
+            value[1] = y;
+            IntPtr* args = stackalloc IntPtr[1];
+            args[0] = (IntPtr)value;
+            Invoke(setter, material, args, 1, out _);
+        }
+
         private static readonly string[] BlendProperties =
             { "_AlphaClip", "_Cutoff", "_Lowiro_AlphaMaskThreshold", "_Surface" };
 

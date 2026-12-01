@@ -65,6 +65,10 @@ namespace CustomSong.Auto
                 HarmonyHooks.Target("Track", "Update", "ifapp.Game.Scenes.Game"),
                 HarmonyHooks.Handler(typeof(AutoHooks), nameof(UpdatePrefix)),
                 HarmonyHooks.Handler(typeof(AutoHooks), nameof(UpdatePostfix))));
+
+            Count(HarmonyHooks.Patch(
+                HarmonyHooks.Target("HoldNoteV2", "_cZ", "ifapp.Game.Scenes.Game"),
+                finalizer: HarmonyHooks.Handler(typeof(AutoHooks), nameof(HoldFinalizer))));
             ModLog.Load($"autoplay: {installed}/{attempted} hooks installed");
             if (installed < attempted)
                 {
@@ -135,6 +139,19 @@ namespace CustomSong.Auto
             ReplayCore.OzPost(HarmonyHooks.Pointer(__instance));
         }
 
+        private static Exception HoldFinalizer(Exception __exception)
+        {
+            if (__exception is ArgumentException && __exception.Message.Contains("cannot be greater"))
+            {
+                if (_holdClampReports++ < 4)
+                    ModLog.Warn("autoplay: a hold's tail clamped negative; that frame's draw was skipped");
+                return null;
+            }
+
+            return __exception;
+        }
+
+        private static int _holdClampReports;
         private static bool QzPrefix() => !ReplayCore.Playing;
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]

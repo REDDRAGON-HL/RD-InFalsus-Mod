@@ -45,7 +45,6 @@ namespace CustomSong
         private const float MirrorShift = 15f;
         private static IntPtr _clone;
         private static IntPtr[] _texts;
-        private static IntPtr _textsOwner;
         private static string _written;
         private static bool _mirrored;
         private static float _rowOffsetX;
@@ -67,12 +66,32 @@ namespace CustomSong
         {
             try
             {
-                if (!Memory.LooksLikeObject(layer) || !Memory.LooksLikeObject(songInfo)) return;
-                if (Memory.ClassName(layer) != "SongTransitionLayer") return;
+                if (!Memory.LooksLikeObject(layer) || !Memory.LooksLikeObject(songInfo))
+                {
+                    Report("the transition handed nothing usable");
+                    return;
+                }
+
+                if (Memory.ClassName(layer) != "SongTransitionLayer")
+                {
+                    Report($"the layer is '{Memory.ClassName(layer)}'");
+                    return;
+                }
+
                 IntPtr block = Memory.Ptr(layer + LayerIllustrator);
-                if (!Memory.LooksLikeObject(block)) return;
+                if (!Memory.LooksLikeObject(block))
+                {
+                    Report("the credit block is not at +0x2B0");
+                    return;
+                }
+
                 int index = SongCatalog.DifficultyIndexOf(difficulty);
-                if (index < 0) return;
+                if (index < 0)
+                {
+                    Report($"difficulty flag {difficulty} has no chart slot");
+                    return;
+                }
+
                 Relabel(block);
                 IntPtr copy = Clone(block);
                 if (copy == IntPtr.Zero) return;
@@ -82,17 +101,43 @@ namespace CustomSong
                     var found = new List<IntPtr>();
                     Collect(new GameObject(copy).transform, found);
                     _texts = found.ToArray();
-                    _textsOwner = copy;
-                    if (_texts.Length < 2) return;
+                    if (_texts.Length < 2)
+                    {
+                        Report($"the copied row has {_texts.Length} text node(s)");
+                        return;
+                    }
                 }
 
                 string designer = Field(songInfo, index, ChartDesigner);
+                if (string.IsNullOrEmpty(designer))
+                    Report($"the selected chart has no designer (slot {index})");
                 Write(string.IsNullOrEmpty(designer) ? None : designer);
             }
             catch (Exception e)
             {
                 Guard("the credit row", e);
             }
+        }
+
+        private static string _reported;
+        private static long _reportedAt;
+
+        private static void Report(string why)
+        {
+            long now = Environment.TickCount64;
+            if (_reported == why && now - _reportedAt < 1500) return;
+            _reported = why;
+            _reportedAt = now;
+            ModLog.WarnRelease($"chart credit: no designer row — {why}");
+        }
+
+        private static void Note(string why)
+        {
+            long now = Environment.TickCount64;
+            if (_reported == why && now - _reportedAt < 1500) return;
+            _reported = why;
+            _reportedAt = now;
+            ModLog.Load($"chart credit: {why}");
         }
 
         private static IntPtr Clone(IntPtr block)
@@ -105,10 +150,7 @@ namespace CustomSong
             if (parent == null) return IntPtr.Zero;
 
             if (!row.activeInHierarchy)
-            {
-                ForgetWrongCopy(parent);
-                return IntPtr.Zero;
-            }
+                Note("the game's credit row is off with the chart's illustrator; both lines stay off");
 
             if (_clone != IntPtr.Zero)
             {
@@ -118,7 +160,12 @@ namespace CustomSong
 
             UnityEngineCore::UnityEngine.Object spawned =
                 UnityEngineCore::UnityEngine.Object.Instantiate(row, parent);
-            if (spawned == null) return IntPtr.Zero;
+            if (spawned == null)
+            {
+                Report("the game's credit row could not be copied");
+                return IntPtr.Zero;
+            }
+
             GameObject copy = new GameObject(spawned.Pointer);
             copy.name = CloneName;
             _clone = copy.Pointer;
@@ -276,7 +323,12 @@ namespace CustomSong
             Transform row = container.gameObject.transform;
             if (row == null) return;
             IntPtr text = FirstText(row);
-            if (text == IntPtr.Zero) return;
+            if (text == IntPtr.Zero)
+            {
+                Report("the game's credit row has no text node");
+                return;
+            }
+
             string caption = IllustratorCaption();
             if (WidgetText.Shows(text, caption)) return;
             LevelLabel.ReleaseFont(text);
@@ -294,6 +346,9 @@ namespace CustomSong
             bool drawn = SetText(_texts[0], caption);
             bool named = SetText(_texts[1], designer);
             _written = wanted;
+
+            ModLog.Load($"chart credit: '{caption}' / '{designer}' " +
+                        $"({(drawn && named ? "ok" : "written, one was rebuilt")})");
         }
 
         internal static void Relanguage()

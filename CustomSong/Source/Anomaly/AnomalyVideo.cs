@@ -43,13 +43,21 @@ namespace CustomSong
         private static bool _playing;
         private static bool _everPlayed;
         private static long _startedAt;
-        private static long _fadeAt;
         private static double _length;
         private static long _lastFrame = -1;
         private static bool _unavailable;
         private static bool _soundLogged;
         private static bool _soundStarted;
-        private static readonly IntPtr[] Roots = new IntPtr[4];
+        private static IntPtr _curtainGo;
+        private static IntPtr _curtainImage;
+        private static bool _curtainMissing;
+        private static long _curtainAt;
+        private static bool _curtainFull;
+        private static long _curtainLiftAt;
+        private const float CurtainDownMs = 160f;
+        private const float CurtainUpMs = 200f;
+        private const long CurtainGiveUpMs = 15000;
+        private static readonly IntPtr[] Roots = new IntPtr[16];
         private static int _rootCount;
         internal static bool Busy => _loading != IntPtr.Zero || _playing;
 
@@ -411,17 +419,16 @@ namespace CustomSong
                     !EnableTrack() ||
                     !Set("set_audioOutputMode", 1, 1, out reason) ||
                     !Call("SetTargetAudioSource", 2, _audio, 0, out reason) ||
-                    !Call("Prepare", 0, out reason) ||
-                    !Call("Play", 0, out reason))
+                    !Call("Prepare", 0, out reason))
                 {
-                    ModLog.Warn($"anomaly: the video player could not play '{url}': {reason}");
+                    ModLog.Warn($"anomaly: the video player could not prepare '{url}': {reason}");
                     Finish(false);
                     return;
                 }
 
                 _length = -1.0;
-                Started(name);
 
+                BeginCurtain(name);
                 return;
             }
 
@@ -433,16 +440,15 @@ namespace CustomSong
                 !EnableTrack() ||
                 !Set("set_audioOutputMode", 1, 1, out reason) ||
                 !Call("SetTargetAudioSource", 2, _audio, 0, out reason) ||
-                !Call("Prepare", 0, out reason) ||
-                !Call("Play", 0, out reason))
+                !Call("Prepare", 0, out reason))
             {
-                ModLog.Warn($"anomaly: the video player could not play '{name}': {reason}");
+                ModLog.Warn($"anomaly: the video player could not prepare '{name}': {reason}");
                 Finish(false);
                 return;
             }
 
             _length = ReadDouble(clip, "get_length");
-            Started(name);
+            BeginCurtain(name);
         }
 
         private static void Started(string name)
@@ -454,9 +460,173 @@ namespace CustomSong
             _aspectSet = false;
             _soundLogged = false;
             MuteGame(false);
-            HideTopBar();
-            FadeFromBlack();
+            SetOn(_player, "set_targetCameraAlpha", 1f, out _);
             AnomalyInput.Snapshot();
+        }
+
+        private static void BeginCurtain(string name)
+        {
+            if (!EnsureCurtain())
+            {
+                StartPlayback(name);
+                HideTopBar();
+                return;
+            }
+
+            _curtainAt = Environment.TickCount64;
+            _curtainFull = false;
+            _curtainLiftAt = 0;
+            SetCurtainAlpha(0f);
+            StartPlayback(name);
+            SetOn(_player, "set_targetCameraAlpha", 0f, out _);
+        }
+
+        private static void TickCurtain(long now)
+        {
+            if (_curtainLiftAt != 0)
+            {
+                float up = (now - _curtainLiftAt) / CurtainUpMs;
+                if (up >= 1f)
+                {
+                    DestroyCurtain();
+                    return;
+                }
+
+                SetCurtainAlpha(1f - up);
+                return;
+            }
+
+            float down = (now - _curtainAt) / CurtainDownMs;
+            if (down < 1f)
+            {
+                SetCurtainAlpha(down);
+                return;
+            }
+
+            SetCurtainAlpha(1f);
+            if (_curtainFull)
+            {
+                if (now - _curtainAt > CurtainGiveUpMs)
+                {
+                    ModLog.Warn("anomaly: the video never produced a first frame; giving up on it");
+                    Finish(false);
+                }
+                return;
+            }
+
+            _curtainFull = true;
+            SetOn(_player, "set_targetCameraAlpha", 1f, out _);
+            HideTopBar();
+        }
+
+        private static void StartPlayback(string name)
+        {
+            if (!Call("Play", 0, out string reason))
+            {
+                ModLog.Warn($"anomaly: the video player could not play '{name}': {reason}");
+                Finish(false);
+                return;
+            }
+
+            Started(name);
+        }
+
+        private static void SetCurtainAlpha(float alpha)
+        {
+            if (!Memory.LooksLikeObject(_curtainImage)) return;
+            if (alpha < 0f) alpha = 0f;
+            if (alpha > 1f) alpha = 1f;
+            SetColor(_curtainImage, "set_color", 0f, 0f, 0f, alpha);
+        }
+
+        private static bool EnsureCurtain()
+        {
+            if (Memory.LooksLikeObject(_curtainImage)) return true;
+            if (_curtainMissing) return false;
+            string reason = null;
+            IntPtr goClass = Require(CoreImage, CoreNamespace, "GameObject", out reason);
+            IntPtr objectClass = Require(CoreImage, CoreNamespace, "Object", out reason);
+            IntPtr canvasClass = Require("UnityEngine.UIModule.dll", CoreNamespace, "Canvas", out reason);
+            IntPtr imageClass = Require("UnityEngine.UI.dll", "UnityEngine.UI", "RawImage", out reason);
+            IntPtr textureClass = Require(CoreImage, CoreNamespace, "Texture2D", out reason);
+            if (goClass == IntPtr.Zero || objectClass == IntPtr.Zero || canvasClass == IntPtr.Zero ||
+                imageClass == IntPtr.Zero || textureClass == IntPtr.Zero)
+            {
+                _curtainMissing = true;
+                ModLog.Warn("anomaly: the curtain cannot be built: " + reason);
+                return false;
+            }
+
+            IntPtr go = New(goClass);
+            if (!Construct(go, ".ctor", NewString("CustomSong anomaly curtain"), out reason))
+            {
+                _curtainMissing = true;
+                ModLog.Warn("anomaly: the curtain could not be created: " + reason);
+                return false;
+            }
+            Keep(go);
+            if (!Invoke(objectClass, "DontDestroyOnLoad", 1, go, out reason))
+            {
+                _curtainMissing = true;
+                ModLog.Warn("anomaly: the curtain is not kept across scenes: " + reason);
+                Destroy(go);
+                return false;
+            }
+
+            IntPtr canvas = Add(go, canvasClass, out reason);
+            if (canvas == IntPtr.Zero ||
+                !SetOn(canvas, "set_sortingOrder", 32760, out reason))
+            {
+                _curtainMissing = true;
+                ModLog.Warn("anomaly: the curtain canvas could not be set up: " + reason);
+                Destroy(go);
+                return false;
+            }
+
+            IntPtr sheet = New(goClass);
+            if (!Construct(sheet, ".ctor", NewString("sheet"), out reason))
+            {
+                _curtainMissing = true;
+                ModLog.Warn("anomaly: the curtain sheet could not be created: " + reason);
+                Destroy(go);
+                return false;
+            }
+            SetParent(sheet, go);
+            IntPtr image = Add(sheet, imageClass, out reason);
+            if (image == IntPtr.Zero)
+            {
+                _curtainMissing = true;
+                ModLog.Warn("anomaly: the curtain image could not be added: " + reason);
+                Destroy(go);
+                return false;
+            }
+
+            IntPtr white = StaticValue(textureClass, "get_whiteTexture");
+            if (white == IntPtr.Zero)
+                ModLog.Warn("anomaly: the curtain has no white texture to tint");
+            else if (!SetOn(image, "set_texture", white, out reason))
+                ModLog.Warn("anomaly: the curtain's texture was not set: " + reason);
+            SetOn(image, "set_raycastTarget", false, out reason);
+            IntPtr rect = Get(image, "get_rectTransform");
+            if (rect == IntPtr.Zero) ModLog.Warn("anomaly: the curtain image has no rect transform");
+            SetVec2(rect, "set_anchorMin", 0f, 0f);
+            SetVec2(rect, "set_anchorMax", 1f, 1f);
+            SetVec2(rect, "set_anchoredPosition", 0f, 0f);
+            SetVec2(rect, "set_sizeDelta", 0f, 0f);
+            SetColor(image, "set_color", 0f, 0f, 0f, 0f);
+            _curtainGo = go;
+            _curtainImage = image;
+            return true;
+        }
+
+        private static void DestroyCurtain()
+        {
+            if (_curtainGo != IntPtr.Zero) Destroy(_curtainGo);
+            _curtainGo = IntPtr.Zero;
+            _curtainImage = IntPtr.Zero;
+            _curtainAt = 0;
+            _curtainFull = false;
+            _curtainLiftAt = 0;
         }
 
         private static bool SetCamera(out string reason)
@@ -502,10 +672,16 @@ namespace CustomSong
                 return;
             }
 
-            if (!_playing) return;
             long now = Environment.TickCount64;
-            TickFade(now);
             SetAspect();
+
+            if (_curtainAt != 0)
+            {
+                TickCurtain(now);
+                if (!_playing) return;
+            }
+
+            if (!_playing) return;
 
             if (!_soundLogged && now - _startedAt > 1500)
             {
@@ -524,6 +700,11 @@ namespace CustomSong
             long frame = ReadLong(_player, "get_frame");
             bool advanced = frame != _lastFrame;
             _lastFrame = frame;
+
+            if (playing && advanced && _curtainFull && _curtainLiftAt == 0)
+            {
+                _curtainLiftAt = now;
+            }
 
             if (_everPlayed && !playing && !advanced)
             {
@@ -626,24 +807,40 @@ namespace CustomSong
             Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(method, instance, (void**)args, ref raised);
         }
 
-        private static void FadeFromBlack()
+        private static void SetVec2(IntPtr instance, string setter, float x, float y)
         {
-            _fadeAt = Environment.TickCount64;
-            SetOn(_player, "set_targetCameraAlpha", 0f, out _);
+            IntPtr method = Entry(instance, setter, 1);
+            if (method == IntPtr.Zero) return;
+            float* value = stackalloc float[2];
+            value[0] = x;
+            value[1] = y;
+            IntPtr* args = stackalloc IntPtr[1];
+            args[0] = (IntPtr)value;
+            IntPtr raised = IntPtr.Zero;
+            Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(method, instance, (void**)args, ref raised);
         }
 
-        private static void TickFade(long now)
+        private static void SetParent(IntPtr child, IntPtr parent)
         {
-            if (_fadeAt == 0) return;
-            float t = (now - _fadeAt) / 250f;
-            if (t >= 1f)
-            {
-                SetOn(_player, "set_targetCameraAlpha", 1f, out _);
-                _fadeAt = 0;
-                return;
-            }
+            IntPtr childTransform = Get(child, "get_transform");
+            IntPtr parentTransform = Get(parent, "get_transform");
+            if (childTransform == IntPtr.Zero || parentTransform == IntPtr.Zero) return;
+            IntPtr method = Entry(childTransform, "SetParent", 2);
+            if (method == IntPtr.Zero) return;
+            byte worldPositionStays = 0;
+            IntPtr* args = stackalloc IntPtr[2];
+            args[0] = parentTransform;
+            args[1] = (IntPtr)(&worldPositionStays);
+            IntPtr raised = IntPtr.Zero;
+            Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(method, childTransform, (void**)args, ref raised);
+        }
 
-            SetOn(_player, "set_targetCameraAlpha", t, out _);
+        private static IntPtr StaticValue(IntPtr klass, string name)
+        {
+            IntPtr method = Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(klass, name, 0);
+            if (method == IntPtr.Zero) return IntPtr.Zero;
+            IntPtr raised = IntPtr.Zero;
+            return Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(method, IntPtr.Zero, null, ref raised);
         }
 
         private static void Hold()
@@ -667,12 +864,12 @@ namespace CustomSong
 
             if (Memory.LooksLikeObject(_camera) && _cameraRectSaved)
                 SetRect(_camera, _rectX, _rectY, _rectW, _rectH);
+            DestroyCurtain();
             Destroy(_go);
             _go = _player = _audio = IntPtr.Zero;
             _camera = IntPtr.Zero;
             _playing = false;
             _everPlayed = false;
-            _fadeAt = 0;
             _aspectSet = false;
 
             if (Memory.LooksLikeObject(_hiddenTopBar))

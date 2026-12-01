@@ -56,12 +56,31 @@ namespace CustomSong.Auto
 
         internal void Tick(IntPtr lanes, double nowMs)
         {
-            if (_chart.Revision != _revision) Resync(nowMs);
+            bool resynced = _chart.Revision != _revision;
+
+            if (resynced)
+            {
+                Release(lanes, nowMs);
+                Resync(nowMs);
+            }
+            else
+            {
+                SkipBacklog(nowMs);
+            }
+
             Release(lanes, nowMs);
             if (_chart.Loaded) Press(lanes, nowMs);
         }
 
         internal void MarkPressed(long id) => _pressed.Add(id);
+
+        internal void HoldFor(long id, int laneFirst, int endMs)
+        {
+            _pressed.Add(id);
+            int lane = Math.Max(0, Math.Min(AutoOffsets.Plane.LaneCount - 1, laneFirst));
+            double release = endMs + HoldSlackMs;
+            if (release > _releaseAtMs[lane]) _releaseAtMs[lane] = release;
+        }
 
         private void Press(IntPtr lanes, double nowMs)
         {
@@ -166,8 +185,13 @@ namespace CustomSong.Auto
             {
                 bool held = _releaseAtMs[lane] != NotHeld;
                 bool fading = _fadeUntilMs[lane] != NotHeld && nowMs <= _fadeUntilMs[lane];
-                if (!held && !fading) continue;
                 IntPtr e = AutoMemory.Lane(lanes, lane);
+
+                if (!held && !fading)
+                {
+                    *(double*)(e + AutoOffsets.InputLane.LastInput) = 0.0;
+                    continue;
+                }
 
                 if (held)
                 {
@@ -189,9 +213,59 @@ namespace CustomSong.Auto
         {
             _revision = _chart.Revision;
             ChartNote[] notes = _chart.Notes;
-            int target = 0;
-            while (target < notes.Length && notes[target].StartMs + CatchUpMs <= nowMs) target++;
-            _next = target;
+            int index = 0;
+            while (index < notes.Length && Closed(notes[index])) index++;
+            _next = index;
+            Rehold(nowMs);
+        }
+
+        private void Rehold(double nowMs)
+        {
+            ChartNote[] notes = _chart.Notes;
+
+            for (int i = 0; i < notes.Length; i++)
+            {
+                ChartNote note = notes[i];
+                if (note.StartMs > nowMs) break;
+                if (!note.IsHold) continue;
+                if (note.EndMs + HoldSlackMs < nowMs) continue;
+                if (note.Side < AutoOffsets.Plane.Main || note.Side > AutoOffsets.Plane.Space) continue;
+                if (Closed(note)) continue;
+                if (!_chart.Records.TryGetValue(note.NoteId, out Chart.RecordRange records)) continue;
+                IntPtr head = records.First;
+                if (Memory.U8(head + AutoOffsets.JudgementRecord.Judged) == 0) continue;
+                int lane = Math.Max(0, Math.Min(AutoOffsets.Plane.LaneCount - 1, note.LaneFirst));
+                double release = note.EndMs + HoldSlackMs;
+                if (release > _releaseAtMs[lane]) _releaseAtMs[lane] = release;
+                _pressed.Add(note.NoteId);
+            }
+        }
+
+        internal void SkipTo(double nowMs) => DropClosed(nowMs, 0.0);
+        private void SkipBacklog(double nowMs) => DropClosed(nowMs, BacklogMs);
+        private const double BacklogMs = 2000.0;
+
+        private void DropClosed(double nowMs, double ageMs)
+        {
+            ChartNote[] notes = _chart.Notes;
+
+            while (_next < notes.Length &&
+                   notes[_next].StartMs <= nowMs - ageMs &&
+                   Closed(notes[_next])) _next++;
+        }
+
+        private bool Closed(ChartNote note)
+        {
+            if (!_chart.Records.TryGetValue(note.NoteId, out Chart.RecordRange records))
+                return false;
+
+            for (int i = 0; i < records.Count; i++)
+            {
+                IntPtr point = records.First + i * AutoOffsets.JudgementRecord.Size;
+                if (Memory.U8(point + AutoOffsets.JudgementRecord.Judged) == 0) return false;
+            }
+
+            return records.Count > 0;
         }
     }
 }

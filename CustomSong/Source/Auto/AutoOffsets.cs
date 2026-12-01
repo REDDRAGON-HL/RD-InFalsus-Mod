@@ -10,6 +10,7 @@ namespace CustomSong.Auto
             internal static int FlickRight = 0x90;
             internal static int ChartTime = 0xD0;
             internal static int Input = 0x58;
+            internal static int NoteFlags = 0x68;
         }
 
         internal static class SafeArea

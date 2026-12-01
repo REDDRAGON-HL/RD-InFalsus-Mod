@@ -180,19 +180,19 @@ namespace CustomSong
         {
             try
             {
-                int notes = Count(chart, TupleNotes);
+                int notes = chart != IntPtr.Zero ? Count(chart, TupleNotes) : -1;
                 IntPtr loaded = Memory.Ptr(self + ChartObject);
                 IntPtr dict = Memory.LooksLikeObject(loaded) ? Memory.Ptr(loaded + ChartJudgements) : IntPtr.Zero;
                 if (!Memory.LooksLikeObject(dict))
                 {
-                    ModLog.Error("  slices: the judgement dictionary is not readable");
+                    ModLog.Error($"  slices: the judgement dictionary is not readable");
                     return;
                 }
 
                 IntPtr entries = Memory.Ptr(dict + DictEntries);
                 if (!Memory.LooksLikeObject(entries))
                 {
-                    ModLog.Error("  slices: the judgement dictionary has no entries array");
+                    ModLog.Error($"  slices: the judgement dictionary has no entries array");
                     return;
                 }
 
@@ -228,15 +228,16 @@ namespace CustomSong
                     if (empty <= 40) empties.Append(item.Key).Append(' ');
                 }
 
-                var window = new System.Text.StringBuilder();
-                for (long id = 1060; id <= 1100; id++)
-                    window.Append(id).Append(':')
-                          .Append(counts.TryGetValue(id, out int c) ? c : -1).Append(' ');
+                if (empty > 0)
+                {
+                    ModLog.Error($"  slices: {empty} of {present.Count} empty, {total} point(s), " +
+                                 $"first empty id={firstEmpty}");
+                    ModLog.Error($"  empty ids: {empties}");
+                }
+                else
+                {
+                }
 
-                ModLog.Error($"  slices: {empty} of {present.Count} empty, {total} point(s), " +
-                             $"first empty id={firstEmpty}");
-                ModLog.Error($"  empty ids: {empties}");
-                ModLog.Error($"  counts 1060..1100: {window}");
                 int missing = 0;
                 long first = -1;
                 for (long id = 0; id < notes; id++)
@@ -246,11 +247,12 @@ namespace CustomSong
                     if (first < 0) first = id;
                 }
 
-                if (missing > 0) ModLog.Error($"  slices: {missing}/{notes} note(s) have no slice, first id={first}");
+                if (missing > 0)
+                    ModLog.Error($"  slices: {missing}/{notes} note(s) have no slice, first id={first}");
             }
             catch (Exception e)
             {
-                ModLog.Error("  slices: could not be read: " + ModLog.Describe(e));
+                ModLog.Error($"  slices: could not be read: " + ModLog.Describe(e));
             }
         }
 

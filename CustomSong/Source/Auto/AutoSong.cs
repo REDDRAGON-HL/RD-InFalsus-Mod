@@ -7,6 +7,7 @@ namespace CustomSong.Auto
     {
         private const double RewindMs = 500.0;
         private const double RestartDropMs = 1500.0;
+        private const double SeekJumpMs = 5000.0;
         internal static AutoSong Current { get; private set; } = new AutoSong(IntPtr.Zero);
         private readonly IntPtr _owner;
         private double _lastMs = -1.0;
@@ -57,6 +58,7 @@ namespace CustomSong.Auto
                 ReplayCore.OnSong();
             }
 
+            if (Current._lastMs >= 0.0 && -dropMs > SeekJumpMs) Current.Floor.SkipTo(nowMs);
             AutoSong song = Current;
             song._lastMs = nowMs;
             song.Engine = engine;

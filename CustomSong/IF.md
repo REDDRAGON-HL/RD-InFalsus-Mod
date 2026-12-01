@@ -9,7 +9,7 @@
   "song": "music.ogg",                        //歌曲文件，接受 ogg / wav / mp3
   "illust": "illust",                   //曲绘画师；为可选参数
   "jacket": "jacket.png",                        //曲绘，接受 png / jpg / jpeg，建议为正方形
-  "background": "bg.mp4",                     //谱面内的背景，接受 png 与 mp4；为可选参数
+  "background": "bg.mp4",                     //谱面内的背景，接受 png / jpg / jpeg / mp4（静图按拉伸铺满屏幕）；为可选参数
   "preview_seconds": ["0", "60"],             //预览音频时间[开始,结束]，以秒计算
   "charter": "charter",                        //谱师
   "chart": "chart.spc",                       //谱面文件（明文 .spc / .json 会自动转换）

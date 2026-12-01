@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="Stub.cs" />
     <Compile Include="..\..\Source\Jacket\Png.cs" />
     <Compile Include="..\..\Source\Jacket\Jpeg.cs" />
   </ItemGroup>

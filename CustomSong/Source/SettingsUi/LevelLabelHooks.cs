@@ -335,9 +335,17 @@ namespace CustomSong
                 Guard("the transition", e);
             }
 
+            if (!_transitionSeen)
+            {
+                _transitionSeen = true;
+                ModLog.Load($"chart credit: the transition refresh is being watched " +
+                            $"(layer '{Memory.ClassName(self)}')");
+            }
+
             Credit.FromTransition(self, songInfo, difficulty);
         }
 
+        private static bool _transitionSeen;
         private static int _errors;
         private static int _checks;
         private static bool _reported;

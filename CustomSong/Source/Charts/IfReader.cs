@@ -10,7 +10,7 @@ namespace CustomSong
     {
         private static readonly string[] AudioExtensions = { ".wav", ".mp3", ".ogg" };
         internal static readonly string[] ImageExtensions = { ".png", ".jpg", ".jpeg" };
-        internal static readonly string[] BackgroundExtensions = { ".png", ".mp4" };
+        internal static readonly string[] BackgroundExtensions = { ".png", ".jpg", ".jpeg", ".mp4" };
         internal static readonly string[] AnomalyExtensions = { ".mp4", ".webm", ".mov" };
         internal const string InfoFileName = "if";
 
@@ -34,6 +34,7 @@ namespace CustomSong
             string ifPath = Path.Combine(folder, InfoFileName);
             if (!File.Exists(ifPath))
             {
+                reason = $"no {InfoFileName} file";
                 return false;
             }
 
@@ -44,7 +45,7 @@ namespace CustomSong
             }
             catch (Exception e)
             {
-                _ = e;
+                reason = $"{InfoFileName} could not be read: {ModLog.Describe(e)}";
                 return false;
             }
 
@@ -55,7 +56,7 @@ namespace CustomSong
             }
             catch (Exception e)
             {
-                _ = e;
+                reason = $"{InfoFileName} is not valid JSON: {ModLog.Describe(e)}";
                 return false;
             }
 
@@ -63,6 +64,7 @@ namespace CustomSong
             JsonElement root = owned.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
             {
+                reason = $"{InfoFileName} is not a JSON object";
                 return false;
             }
 
@@ -117,6 +119,7 @@ namespace CustomSong
             if (!root.TryGetProperty(key, out JsonElement token) || token.ValueKind == JsonValueKind.Null)
             {
                 if (!required) return true;
+                reason = $"\"{key}\" is missing";
                 return false;
             }
 
@@ -132,6 +135,7 @@ namespace CustomSong
 
             if (token.ValueKind != JsonValueKind.Array)
             {
+                reason = $"\"{key}\" is neither text, a list, nor a language object";
                 return false;
             }
 
@@ -149,6 +153,8 @@ namespace CustomSong
 
             if (count != ChartInfo.Difficulties)
             {
+                reason = $"\"{key}\" has {count} entries; it takes 1, {ChartInfo.Difficulties} " +
+                         $"(difficulties) or {ChartPack.Languages} (languages)";
                 return false;
             }
 
@@ -162,6 +168,8 @@ namespace CustomSong
 
                 if (item.ValueKind == JsonValueKind.Array)
                 {
+                    reason = $"\"{key}\" nests four rows of four; the nested form is " +
+                             $"{ChartPack.Languages} languages of {ChartInfo.Difficulties}";
                     return false;
                 }
 
@@ -211,6 +219,7 @@ namespace CustomSong
                 if (value.ValueKind != JsonValueKind.Array ||
                     value.GetArrayLength() != ChartInfo.Difficulties)
                 {
+                    reason = $"\"{key}\".{entry.Name} is neither text nor {ChartInfo.Difficulties} texts";
                     return false;
                 }
 
@@ -251,6 +260,8 @@ namespace CustomSong
 
                 if (row.GetArrayLength() != ChartInfo.Difficulties)
                 {
+                    reason = $"\"{key}\"[{language}] has {row.GetArrayLength()} entries, " +
+                             $"not {ChartInfo.Difficulties}";
                     return false;
                 }
             }
@@ -306,6 +317,7 @@ namespace CustomSong
             {
                 if (required)
                 {
+                    reason = "no text was written for any language";
                 }
 
                 return null;
@@ -359,6 +371,7 @@ namespace CustomSong
 
             if (item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString()))
             {
+                reason = $"\"{key}\" has an entry that is not text";
                 return false;
             }
 
@@ -382,7 +395,7 @@ namespace CustomSong
                 return $"{InfoFileName} is not valid JSON: {e.Message}";
             }
 
-            return $"its {InfoFileName} was read but turned down; install the Debug build for the reason";
+            return $"its {InfoFileName} was read but was turned down (no field said why)";
         }
 
         private static bool Text(JsonElement root, string key, out string value, out string reason)
@@ -392,17 +405,20 @@ namespace CustomSong
 
             if (!root.TryGetProperty(key, out JsonElement token) || token.ValueKind == JsonValueKind.Null)
             {
+                reason = $"\"{key}\" is missing";
                 return false;
             }
 
             if (token.ValueKind != JsonValueKind.String)
             {
+                reason = $"\"{key}\" is not a string";
                 return false;
             }
 
             value = token.GetString();
             if (string.IsNullOrWhiteSpace(value))
             {
+                reason = $"\"{key}\" is empty";
                 return false;
             }
 
@@ -425,18 +441,22 @@ namespace CustomSong
 
             if (Path.GetFileName(name) != name)
             {
+                reason = $"\"{key}\" names something outside the folder: {name}";
                 return false;
             }
 
             string extension = Path.GetExtension(name).ToLowerInvariant();
             if (Array.IndexOf(allowed, extension) < 0)
             {
+                reason = $"\"{key}\" is {extension}, which the game cannot decode " +
+                         $"(accepted: {string.Join(", ", allowed)})";
                 return false;
             }
 
             path = Path.Combine(folder, name);
             if (!File.Exists(path))
             {
+                reason = $"\"{key}\" points at {name}, which is not in the folder";
                 path = null;
                 return false;
             }
@@ -473,6 +493,7 @@ namespace CustomSong
 
             if (token.ValueKind != JsonValueKind.Array || token.GetArrayLength() != ChartInfo.Difficulties)
             {
+                reason = "\"anomaly\" is not a name, an object with \"video\", or four names";
                 return false;
             }
 
@@ -484,6 +505,7 @@ namespace CustomSong
 
                 if (item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString()))
                 {
+                    reason = $"\"anomaly\"[{i}] is not a name";
                     return false;
                 }
 
@@ -513,6 +535,7 @@ namespace CustomSong
 
             if (!root.TryGetProperty(key, out JsonElement token) || token.ValueKind == JsonValueKind.Null)
             {
+                reason = $"\"{key}\" is missing";
                 return false;
             }
 
@@ -527,12 +550,14 @@ namespace CustomSong
 
             if (token.ValueKind != JsonValueKind.Array)
             {
+                reason = $"\"{key}\" is neither a name nor a list of names";
                 return false;
             }
 
             int count = token.GetArrayLength();
             if (count != ChartInfo.Difficulties)
             {
+                reason = $"\"{key}\" has {count} entries, not {ChartInfo.Difficulties}";
                 return false;
             }
 
@@ -544,6 +569,7 @@ namespace CustomSong
 
                 if (item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString()))
                 {
+                    reason = $"\"{key}\"[{i}] is not a name";
                     return false;
                 }
 
@@ -564,17 +590,20 @@ namespace CustomSong
             if (!root.TryGetProperty("preview_seconds", out JsonElement token) ||
                 token.ValueKind == JsonValueKind.Null)
             {
+                reason = "\"preview_seconds\" is missing";
                 return false;
             }
 
             if (token.ValueKind != JsonValueKind.Array)
             {
+                reason = "\"preview_seconds\" is not a list";
                 return false;
             }
 
             int count = token.GetArrayLength();
             if (count != 2)
             {
+                reason = $"\"preview_seconds\" has {count} entries, not 2";
                 return false;
             }
 
@@ -597,7 +626,7 @@ namespace CustomSong
             if (item.ValueKind == JsonValueKind.String &&
                 float.TryParse(item.GetString(), NumberStyles.Float,
                                CultureInfo.InvariantCulture, out value)) return true;
-
+            reason = $"\"preview_seconds\"[{index}] is not a number of seconds";
             return false;
         }
 
@@ -608,11 +637,14 @@ namespace CustomSong
 
             if (!root.TryGetProperty(key, out JsonElement found))
             {
+                reason = $"\"{key}\" is missing";
                 return false;
             }
 
             if (found.ValueKind == JsonValueKind.Array && found.GetArrayLength() != ChartInfo.Difficulties)
             {
+                reason = $"\"{key}\" has {found.GetArrayLength()} entries, not {ChartInfo.Difficulties} "
+                       + "and not one";
                 return false;
             }
 
@@ -645,6 +677,8 @@ namespace CustomSong
 
                 if (charters[d].ValueKind == JsonValueKind.Null || levels[d].ValueKind == JsonValueKind.Null)
                 {
+                    reason = $"difficulty {d} has a chart but no "
+                           + (charters[d].ValueKind == JsonValueKind.Null ? "\"charter\"" : "\"lv\"");
                     return false;
                 }
             }
@@ -664,6 +698,7 @@ namespace CustomSong
 
                 if (item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString()))
                 {
+                    reason = $"\"{key}\"[{i}] is not a name";
                     return false;
                 }
                 result[i] = item.GetString();
@@ -685,11 +720,13 @@ namespace CustomSong
 
                 if (!Whole(item, out int level))
                 {
+                    reason = $"\"{key}\"[{i}] is not a whole number";
                     return false;
                 }
 
                 if (level <= 0)
                 {
+                    reason = $"\"{key}\"[{i}] is {level}";
                     return false;
                 }
                 result[i] = level;
@@ -754,18 +791,21 @@ namespace CustomSong
                 }
                 if (item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString()))
                 {
+                    reason = $"\"chart\"[{i}] is not a name";
                     return false;
                 }
 
                 string name = item.GetString();
                 if (Path.GetFileName(name) != name)
                 {
+                    reason = $"\"chart\"[{i}] names something outside the folder: {name}";
                     return false;
                 }
 
                 string path = Path.Combine(folder, name);
                 if (!File.Exists(path))
                 {
+                    reason = $"\"chart\"[{i}] points at {name}, which is not in the folder";
                     return false;
                 }
 

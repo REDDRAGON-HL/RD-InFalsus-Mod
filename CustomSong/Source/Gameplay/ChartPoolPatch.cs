@@ -9,9 +9,10 @@ namespace CustomSong
         private const int PointsRoom = 0x7E80;
         private const int BackScan = 0x200;
         private const int ForwardScan = 0x1000;
-        private const int NoteRoom = 1 << 14;
-        private const int EventRoom = 1 << 12;
-        private const int TickRoom = 1 << 15;
+        private const int NoteRoom = 1 << 15;
+        private const int EventRoom = 1 << 14;
+        private const int TickRoom = 1 << 16;
+        private const int PointRoom = 1 << 17;
         private const byte MovEdx = 0xBA;
         private const byte MovEax = 0xB8;
         private const byte MovEsi = 0xBE;
@@ -47,7 +48,13 @@ namespace CustomSong
                 uint size = *(uint*)(section + 8);
                 if (size == 0 || start == null) continue;
                 byte* anchor = Find(start, size, PointsRoom);
-                if (anchor != null) return Rewrite(start, anchor);
+                if (anchor != null)
+                {
+                    if (!Rewrite(start, anchor)) return false;
+                    PatchPoints(anchor);
+                    PatchJudgeTables(start, size);
+                    return true;
+                }
             }
 
             return false;
@@ -117,6 +124,75 @@ namespace CustomSong
             }
 
             return patched == seen.Count;
+        }
+
+        private static void PatchJudgeTables(byte* start, uint size)
+        {
+            int patched = 0;
+
+            for (byte* at = start; at + 5 < start + size; at++)
+            {
+                if (*at != MovEdx || *(int*)(at + 1) != 8096) continue;
+                if (!StoredAfter(at, 0x5F, 0x60) && !StoredAfter(at, 0x47, 0x68)) continue;
+
+                if (!Swap((IntPtr)(at + 1), NoteRoom))
+                {
+                    ModLog.Error($"the judge table at 0x{((IntPtr)at).ToInt64():X} could not be written");
+                    continue;
+                }
+
+                int now = *(int*)(at + 1);
+                if (now != NoteRoom)
+                {
+                    ModLog.Error($"judge table at 0x{((IntPtr)at).ToInt64():X} reads back {now}, not {NoteRoom}");
+                    continue;
+                }
+
+                patched++;
+            }
+
+            if (patched != 2)
+                ModLog.Warn($"only {patched} of the judge's two 8096 tables were raised; " +
+                            "a chart with more than 8096 notes will stop judging");
+        }
+
+        private static bool StoredAfter(byte* at, byte reg, byte displacement)
+        {
+            for (byte* p = at + 5; p + 4 <= at + 0x18; p++)
+            {
+                if (p[0] != 0x48 || p[1] != 0x89 || p[2] != reg || p[3] != displacement) continue;
+                return true;
+            }
+
+            return false;
+        }
+
+        private static void PatchPoints(byte* anchor)
+        {
+            int patched = 0;
+
+            for (byte* at = anchor - 0x40; at < anchor + 0x100; at++)
+            {
+                if (!IsSizeMove(at) || *(int*)(at + 1) != PointsRoom) continue;
+
+                if (!Swap((IntPtr)(at + 1), PointRoom))
+                {
+                    ModLog.Error($"the points pool at 0x{((IntPtr)at).ToInt64():X} could not be written");
+                    continue;
+                }
+
+                int now = *(int*)(at + 1);
+                if (now != PointRoom)
+                {
+                    ModLog.Error($"points pool at 0x{((IntPtr)at).ToInt64():X} reads back {now}, not {PointRoom}");
+                    continue;
+                }
+
+                patched++;
+            }
+
+            if (patched != 2)
+                ModLog.Warn($"only {patched} of the two points pools were raised");
         }
 
         private static bool Swap(IntPtr at, int value)

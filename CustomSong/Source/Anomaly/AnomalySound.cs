@@ -28,6 +28,8 @@ namespace CustomSong
             {
                 return;
             }
+
+            Mute(handle);
         }
 
         private const int PreviewHandle = 0x1B8;

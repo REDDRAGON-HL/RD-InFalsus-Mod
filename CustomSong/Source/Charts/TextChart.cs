@@ -135,6 +135,7 @@ namespace CustomSong
 
             chart.Order();
             chart.RenumberSkyGroups();
+            chart.OrderEvents();
             chart.EnsureSpeed();
             return true;
         }
@@ -922,6 +923,7 @@ namespace CustomSong
             FinishLyrics(chart.Lyrics);
             chart.Order();
             chart.RenumberSkyGroups();
+            chart.OrderEvents();
             chart.EnsureSpeed();
             return true;
         }
@@ -954,6 +956,29 @@ namespace CustomSong
 
             Notes.Clear();
             Notes.AddRange(sorted);
+        }
+
+        private void OrderEvents()
+        {
+            int count = Events.Count;
+            if (count < 2) return;
+            var keys = new int[count];
+            var order = new int[count];
+            for (int i = 0; i < count; i++)
+            {
+                keys[i] = Events[i].TimeMs;
+                order[i] = i;
+            }
+
+            Array.Sort(order, (a, b) =>
+            {
+                int byTime = keys[a].CompareTo(keys[b]);
+                return byTime != 0 ? byTime : a.CompareTo(b);
+            });
+            var sorted = new List<Event>(count);
+            foreach (int i in order) sorted.Add(Events[i]);
+            Events.Clear();
+            Events.AddRange(sorted);
         }
 
         private void RenumberSkyGroups()

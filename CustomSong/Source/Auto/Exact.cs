@@ -6,6 +6,7 @@ namespace CustomSong.Auto
     internal static unsafe class Exact
     {
         private const int MaxReports = 20;
+
         private const double GroundLateMs = 1.0;
         private static int _reportRevision = -1;
         private static double _reportNextMs = double.NegativeInfinity;
@@ -20,6 +21,7 @@ namespace CustomSong.Auto
             IntPtr lanes = AutoMemory.InputLanes(engine);
             uint armed = 0;
             Report(chart, lanes, chartMs);
+
             ChartNote[] notes = chart.Notes;
             for (int i = 0; i < notes.Length; i++)
             {
@@ -40,6 +42,7 @@ namespace CustomSong.Auto
                 if (double.IsNaN(delta) || double.IsInfinity(delta)) continue;
                 if (offset < -60000.0 || offset > 86400000.0) continue;
                 if (offset + delta > 0.0) continue;
+                bool body = note.Type == 2 && kind == 3;
                 Memory.WriteF64(note.Address + AutoOffsets.Note.DeltaMs, -offset - GroundLateMs);
                 Hooks.Alive("judgement point correction");
                 if (lanes == IntPtr.Zero) continue;
@@ -47,13 +50,17 @@ namespace CustomSong.Auto
                 int lane = Math.Max(0, Math.Min(AutoOffsets.Plane.LaneCount - 1, note.LaneFirst));
                 IntPtr entry = AutoMemory.Lane(lanes, lane);
                 Memory.WriteU8(entry + AutoOffsets.InputLane.Held, 1);
-                if (note.Type == 2 && kind == 3) continue;
+                if (body) continue;
                 uint bit = 1u << lane;
                 if ((armed & bit) != 0) continue;
                 armed |= bit;
                 Memory.WriteU8(entry + AutoOffsets.InputLane.PressEdge, 1);
                 Memory.WriteU8(entry + AutoOffsets.InputLane.Consumed, 0);
-                AutoSong.Current.Floor.MarkPressed(note.NoteId);
+
+                if (note.Type == 2)
+                    AutoSong.Current.Floor.HoldFor(note.NoteId, note.LaneFirst, note.EndMs);
+                else
+                    AutoSong.Current.Floor.MarkPressed(note.NoteId);
             }
         }
 

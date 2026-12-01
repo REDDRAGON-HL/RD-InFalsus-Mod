@@ -256,7 +256,7 @@ namespace CustomSong
                 {
                     part.BlocksX = (_width * part.H + _maxH * 8 - 1) / (_maxH * 8);
                     part.BlocksY = (_height * part.V + _maxV * 8 - 1) / (_maxV * 8);
-                    part.Coefficients = new int[part.BlocksX * part.BlocksY * 64];
+                    part.Coefficients = new int[part.BlocksX * part.BlocksY * 64 + 64];
                     part.Samples = new byte[part.BlocksX * 8 * part.BlocksY * 8];
                 }
 
@@ -361,7 +361,6 @@ namespace CustomSong
                                     {
                                         int bx = mx * part.H + h;
                                         int by = my * part.V + v;
-                                        if (bx >= part.BlocksX || by >= part.BlocksY) continue;
                                         DecodeBlock(part, bx, by, startBand, endBand, high, low, ref eobRun);
                                     }
                             }
@@ -392,7 +391,9 @@ namespace CustomSong
                                      int high, int low, ref int eobRun)
             {
                 _blocks++;
-                int offset = (by * part.BlocksX + bx) * 64;
+                bool inside = bx < part.BlocksX && by < part.BlocksY;
+                int offset = inside ? (by * part.BlocksX + bx) * 64
+                                    : part.BlocksX * part.BlocksY * 64;
 
                 if (!_progressive)
                 {

@@ -13,6 +13,7 @@ namespace CustomSong
             IntPtr clone = JacketFactory.CloneFrom(gameMaterial, out reason);
             if (clone == IntPtr.Zero) return IntPtr.Zero;
             if (!JacketFactory.SetMainTexture(clone, texture, out reason)) return IntPtr.Zero;
+            JacketFactory.StretchMainTexture(clone);
             return clone;
         }
     }
