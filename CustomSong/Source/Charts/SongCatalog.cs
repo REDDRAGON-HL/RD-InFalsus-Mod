@@ -546,7 +546,9 @@ namespace CustomSong
             Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(method, songData, null, ref raised);
 
             if (raised != IntPtr.Zero)
-                ModLog.Error($"the game's song list refresh raised: {Raised.Text(raised)}");
+            {
+                    ModLog.Error($"the game's song list refresh raised: {Raised.Text(raised)}");
+            }
         }
 
         private static IntPtr BuildReadings(IntPtr template, string[] titles)

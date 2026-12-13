@@ -248,7 +248,9 @@ namespace CustomSong
                 }
 
                 if (missing > 0)
-                    ModLog.Error($"  slices: {missing}/{notes} note(s) have no slice, first id={first}");
+                {
+                        ModLog.Error($"  slices: {missing}/{notes} note(s) have no slice, first id={first}");
+                }
             }
             catch (Exception e)
             {

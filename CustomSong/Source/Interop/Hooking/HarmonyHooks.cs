@@ -19,8 +19,11 @@ namespace CustomSong
             MethodInfo method = MethodResolver.ManagedMethod(typeName, methodName, namespaceHint);
 
             if (method == null)
-                ModLog.WarnRelease($"{typeName}.{methodName} has no generated method to patch; " +
-                                   "whatever it drives will silently do nothing");
+            {
+                    ModLog.WarnRelease($"{typeName}.{methodName} has no generated method to patch; " +
+                                       "whatever it drives will silently do nothing");
+            }
+
             return method;
         }
 

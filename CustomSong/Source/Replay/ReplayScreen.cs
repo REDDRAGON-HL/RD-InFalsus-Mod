@@ -1,4 +1,4 @@
-extern alias UnityEngineCore;
+﻿extern alias UnityEngineCore;
 using System;
 using System.Collections.Generic;
 using CustomSong.Auto;

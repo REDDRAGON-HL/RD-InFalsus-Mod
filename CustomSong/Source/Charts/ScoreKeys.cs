@@ -133,7 +133,10 @@ namespace CustomSong
                 : Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(klass, name, parameters);
 
             if (method == IntPtr.Zero)
-                ModLog.Error($"{on}.{name}: no method by that name in this build");
+            {
+                    ModLog.Error($"{on}.{name}: no method by that name in this build");
+            }
+
             return method;
         }
     }

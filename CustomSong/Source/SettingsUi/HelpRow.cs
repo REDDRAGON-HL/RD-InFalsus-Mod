@@ -91,7 +91,10 @@ namespace CustomSong
             if (setter != IntPtr.Zero)
                 _setText = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, int, void>)*(IntPtr*)setter;
             else
-                ModLog.Warn("help rows: the box keeps the game's own words");
+            {
+                    ModLog.Warn("help rows: the box keeps the game's own words");
+            }
+
             return true;
         }
 

@@ -18,7 +18,10 @@ namespace CustomSong
                     return;
                 }
 
+                Anomaly.SilenceGameAudio(600);
                 if (!Select(scene, songId, flag)) return;
+                Anomaly.SilencePreview(2000);
+                AnomalySound.MutePreview();
                 if (!Click(scene)) return;
             }
             catch (Exception e)

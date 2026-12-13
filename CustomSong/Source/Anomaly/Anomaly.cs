@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -40,6 +40,7 @@ namespace CustomSong
             internal bool Boss;
             internal string CustomVideo;
             internal string Problem;
+            internal byte PlayFlag;
         }
 
         private static IntPtr _bodyText;
@@ -160,12 +161,15 @@ namespace CustomSong
                     target.Custom = true;
                     target.CustomVideo = CustomVideo(info, index);
                     if (target.CustomVideo == null) target.Problem = "这首自制谱没有配置解锁动画";
+                    target.PlayFlag = Playable(info, index);
                 }
                 else
                 {
                     target.Boss = BossStories.TryGetValue(baseName, out int storyId);
                     target.StoryId = target.Boss ? storyId : 0;
-                    if (!target.Boss) target.Problem = "这首官谱没有异象演出";
+                    target.PlayFlag = flag;
+                    if (!target.Boss && !AnomalyVideo.HasVideo(baseName + "_bga.mp4"))
+                        target.Problem = "这首官谱没有异象演出";
                 }
 
                 if (loud)
@@ -186,6 +190,20 @@ namespace CustomSong
             if (info.AnomalyPaths == null || index >= info.AnomalyPaths.Length) return null;
             string named = info.AnomalyPaths[index];
             return !string.IsNullOrEmpty(named) && File.Exists(named) ? named : null;
+        }
+
+        private static byte Playable(ChartInfo info, int index)
+        {
+            if (index < 0 || index >= ChartInfo.Difficulties) return 1;
+            if (info.NoChart == null || index >= info.NoChart.Length || !info.NoChart[index])
+                return (byte)(1 << index);
+
+            for (int d = ChartInfo.Difficulties - 1; d >= 0; d--)
+            {
+                if (d < info.NoChart.Length && !info.NoChart[d]) return (byte)(1 << d);
+            }
+
+            return (byte)(1 << index);
         }
 
         private static IntPtr Record(IntPtr scene, ushort id)
@@ -228,6 +246,12 @@ namespace CustomSong
                     return;
                 }
 
+                if (!_target.Boss && !_target.Custom)
+                {
+                    HelpRow.Reword("播放该曲的 PV？");
+                    return;
+                }
+
                 HelpRow.Reword(_target.Custom ? "回放该曲的解锁动画？" : "回放该曲的异象演出？");
             }
             catch (Exception e)
@@ -246,6 +270,7 @@ namespace CustomSong
                 Target target = _target;
                 _target = null;
                 if (target == null) return;
+                ModLog.Load("anomaly: the box was confirmed");
                 Begin(target);
             }
             catch (Exception e)
@@ -288,16 +313,27 @@ namespace CustomSong
 
         private static void Begin(Target target)
         {
+            if (!target.Boss && !target.Custom)
+            {
+                HideMenu();
+                AnomalyVideo.PlayOfficial(target.BaseName, false, () => AfterVideo(target));
+                return;
+            }
+
             HideMenu();
 
             if (target.Boss)
             {
+                bool animation = AnomalyVideo.HasVideo(target.BaseName + "_bga.mp4");
+                if (!animation)
+                {
+                }
+
                 AnomalySceneRoute.Begin(target.Record, target.BaseName, target.StoryId, target.Flag,
-                                        null, target.SongId);
+                                        null, target.SongId, animation);
                 return;
             }
 
-            if (!target.Custom) return;
             string sound = AnomalyClip.Register(target.CustomVideo);
             AnomalyVideo.PlayFile(target.CustomVideo, () => AfterVideo(target), sound);
         }
@@ -322,7 +358,7 @@ namespace CustomSong
                     return;
                 }
 
-                AnomalyStart.Play(scene, target.SongId, flag);
+                AnomalyStart.Play(scene, target.SongId, target.PlayFlag);
             }
             catch (Exception e)
             {
@@ -332,9 +368,48 @@ namespace CustomSong
 
         internal static void Tick()
         {
+            long now = Environment.TickCount64;
+            if (_busSilent && now >= _busSilentUntil)
+            {
+                _busSilent = false;
+                AnomalyVideo.MuteMasterBus(false);
+            }
+
+            if (_silentUntil != 0)
+            {
+                if (now >= _silentUntil) _silentUntil = 0;
+                else if (now >= _silentNext)
+                {
+                    _silentNext = now + 500;
+                    AnomalySound.MutePreview();
+                }
+            }
+
             AnomalyVideo.Tick();
             AnomalySceneRoute.Tick();
             AnomalyStage.Tick();
+        }
+
+        private static bool _busSilent;
+        private static long _busSilentUntil;
+        private static long _silentUntil;
+        private static long _silentNext;
+
+        internal static void SilenceGameAudio(int ms)
+        {
+            if (!_busSilent)
+            {
+                _busSilent = true;
+                AnomalyVideo.MuteMasterBus(true);
+            }
+
+            _busSilentUntil = Environment.TickCount64 + ms;
+        }
+
+        internal static void SilencePreview(int ms)
+        {
+            _silentUntil = Environment.TickCount64 + ms;
+            _silentNext = 0;
         }
 
         private static bool GameReady()

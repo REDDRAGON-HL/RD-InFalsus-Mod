@@ -317,6 +317,8 @@ namespace CustomSong
             return inflated;
         }
 
+        internal static bool HasVideo(string name) => FindVideo(name, out _);
+
         private static bool FindVideo(string name, out IntPtr asset)
         {
             asset = IntPtr.Zero;
@@ -603,9 +605,13 @@ namespace CustomSong
 
             IntPtr white = StaticValue(textureClass, "get_whiteTexture");
             if (white == IntPtr.Zero)
-                ModLog.Warn("anomaly: the curtain has no white texture to tint");
+            {
+                    ModLog.Warn("anomaly: the curtain has no white texture to tint");
+            }
             else if (!SetOn(image, "set_texture", white, out reason))
-                ModLog.Warn("anomaly: the curtain's texture was not set: " + reason);
+            {
+                    ModLog.Warn("anomaly: the curtain's texture was not set: " + reason);
+            }
             SetOn(image, "set_raycastTarget", false, out reason);
             IntPtr rect = Get(image, "get_rectTransform");
             if (rect == IntPtr.Zero) ModLog.Warn("anomaly: the curtain image has no rect transform");
@@ -1072,7 +1078,7 @@ namespace CustomSong
             }
         }
 
-        private static void MuteMasterBus(bool mute)
+        internal static void MuteMasterBus(bool mute)
         {
             IntPtr bus = MasterBus();
             if (bus == IntPtr.Zero) return;

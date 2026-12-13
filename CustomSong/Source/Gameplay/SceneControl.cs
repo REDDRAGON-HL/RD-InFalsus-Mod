@@ -60,6 +60,7 @@ namespace CustomSong
         private static int _swaps;
         private static int _retiredGeneration = -1;
         private static bool _probed;
+
         private static bool _asked;
 
         internal static void Install()
@@ -169,6 +170,10 @@ namespace CustomSong
 
                 if (probe && shown++ < 8)
                     {
+                    if (shown == 1)
+                    {
+                        IntPtr details = Memory.Ptr(area + AreaColorDetails);
+                    }
                     }
 
                 long group = SceneDirectives.SkyGroupOf(id);

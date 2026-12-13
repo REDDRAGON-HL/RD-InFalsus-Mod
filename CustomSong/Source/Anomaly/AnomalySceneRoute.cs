@@ -39,6 +39,7 @@ namespace CustomSong
         private static bool _leaving;
         private static long _startedAt;
         private static byte _flag;
+        private static bool _noAnimation;
         private static string _video;
         private static ushort _songId;
         private static readonly byte[] Plain = new byte[EnvelopeSize];
@@ -68,7 +69,7 @@ namespace CustomSong
         }
 
         internal static bool Begin(IntPtr record, string baseName, int storyId, byte flag,
-                                   string video, ushort songId)
+                                   string video, ushort songId, bool hasAnimation = true)
         {
             _watching = false;
             _seenScene = false;
@@ -78,6 +79,7 @@ namespace CustomSong
             _flag = flag;
             _video = video;
             _songId = songId;
+            _noAnimation = !hasAnimation;
             _wanted = video != null ? -1 : 0;
             _answered = false;
             if (!Resolve()) return false;
@@ -114,6 +116,7 @@ namespace CustomSong
                 AnomalyStage.Arm(baseName);
                 _watching = true;
                 _startedAt = Environment.TickCount64;
+                ModLog.Load($"anomaly: entering the story transition for '{baseName}'");
                 return true;
             }
             catch (Exception e)
@@ -163,6 +166,7 @@ namespace CustomSong
             IntPtr scene = HarmonyHooks.Pointer(__instance);
             if (!Memory.LooksLikeObject(scene)) return;
             _scene = scene;
+            ModLog.Load("anomaly: the transition scene is up");
             if (_video == null) return;
             string sound = AnomalyClip.Register(_video);
             AnomalyVideo.PlayFile(_video, () => Leave("the unlock animation is over"), sound);
@@ -210,6 +214,13 @@ namespace CustomSong
                 }
 
                 _seenScene = true;
+
+                if (_noAnimation)
+                {
+                    Leave("there is no unlock animation");
+                    return;
+                }
+
                 long elapsed = Environment.TickCount64 - _startedAt;
 
                 if (_video != null)
@@ -281,9 +292,12 @@ namespace CustomSong
                 _queue((IntPtr)plain, _flag);
             }
 
+            ChooseDifficulty();
+
             try
             {
                 _start(_scene);
+                ModLog.Load($"anomaly: the page's start was run ({why})");
             }
             catch (Exception e)
             {
@@ -294,6 +308,48 @@ namespace CustomSong
 
             _startedAt = Environment.TickCount64;
             _leaving = true;
+        }
+
+        private static void ChooseDifficulty()
+        {
+            if (_flag == 0 || !Memory.LooksLikeObject(_scene)) return;
+            IntPtr klass = Il2CppInterop.Runtime.IL2CPP.il2cpp_object_get_class(_scene);
+            IntPtr handler = klass == IntPtr.Zero
+                ? IntPtr.Zero
+                : Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(klass, "_vP", 2);
+            if (handler == IntPtr.Zero)
+            {
+                ModLog.Warn("anomaly: the page's difficulty handler was not found; it starts its own pick");
+                return;
+            }
+
+            IntPtr button = DifficultyButton();
+            int flag = _flag;
+            IntPtr* args = stackalloc IntPtr[2];
+            args[0] = button;
+            args[1] = (IntPtr)(&flag);
+            IntPtr raised = IntPtr.Zero;
+            Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(handler, _scene, (void**)args, ref raised);
+            if (raised != IntPtr.Zero)
+            {
+                ModLog.Warn("anomaly: the page's difficulty could not be chosen: " + Raised.Text(raised));
+            }
+            else
+            {
+            }
+        }
+
+        private static IntPtr DifficultyButton()
+        {
+            int index = _flag switch { 1 => 0, 2 => 1, 4 => 2, 8 => 3, _ => -1 };
+            if (index < 0) return IntPtr.Zero;
+            int at = FieldResolver.Lookup(Transition, "difficultyButtons");
+            if (at < 0) at = 0xB0;
+            IntPtr array = Memory.Ptr(_scene + at);
+            if (!Memory.LooksLikeObject(array)) return IntPtr.Zero;
+            int length = Memory.I32(array + Offsets.Runtime.ArrayLength);
+            if (index >= length) return IntPtr.Zero;
+            return Memory.Ptr(array + Offsets.Runtime.ArrayDataOffset + index * IntPtr.Size);
         }
 
         private static void Run(IntPtr routine)

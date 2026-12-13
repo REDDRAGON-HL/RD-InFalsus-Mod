@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using CustomSong.Auto;
 
 namespace CustomSong.Replay
@@ -18,6 +18,17 @@ namespace CustomSong.Replay
         private double _windowMs = double.NegativeInfinity;
         private int _notesLength = -1;
         private bool _tabDown;
+        private const double FadeWindowMs = 300.0;
+        private const double NotFading = -1.0;
+        private readonly bool[] _held = new bool[AutoOffsets.Plane.LaneCount];
+        private readonly double[] _lastHeldSeconds = new double[AutoOffsets.Plane.LaneCount];
+        private readonly double[] _fadeFrom = new double[AutoOffsets.Plane.LaneCount];
+        private readonly double[] _fadeUntilMs = new double[AutoOffsets.Plane.LaneCount];
+        private readonly int[] _armedFrame = new int[AutoOffsets.Plane.LaneCount];
+        private const int ClockUnknown = 0, ClockEngineDouble = 1, ClockChart = 2;
+        private int _clockBase;
+        private int _frame;
+
         internal long Presses;
         internal long Flicks;
         internal int Drift;
@@ -62,17 +73,71 @@ namespace CustomSong.Replay
         private double _seenTime;
         private bool _seen;
         private static bool _gestureAsked;
-
         internal ReplayPlayer(Chart chart, ReplayData data)
         {
             _chart = chart;
             _data = data;
+            for (int lane = 0; lane < _fadeUntilMs.Length; lane++) _fadeUntilMs[lane] = NotFading;
+            for (int lane = 0; lane < _armedFrame.Length; lane++) _armedFrame[lane] = -1;
+        }
+
+        internal void ShowFadeFrame(IntPtr track)
+        {
+            IntPtr engine = Memory.Ptr(track + AutoOffsets.Track.Engine);
+            IntPtr lanes = AutoMemory.InputLanes(engine);
+            if (lanes == IntPtr.Zero) return;
+            double nowMs = Memory.F64(engine + AutoOffsets.Engine.ChartTime) * 1000.0;
+
+            for (int lane = 0; lane < AutoOffsets.Plane.LaneCount; lane++)
+            {
+                IntPtr entry = AutoMemory.Lane(lanes, lane);
+
+                if (_held[lane] || _armedFrame[lane] == _frame)
+                {
+                    Memory.WriteU8(entry + AutoOffsets.InputLane.PressEdge, 1);
+                    Memory.WriteU8(entry + AutoOffsets.InputLane.Consumed, 1);
+                    Memory.WriteU8(entry + AutoOffsets.InputLane.Held, 1);
+                    continue;
+                }
+
+                if (_fadeUntilMs[lane] != NotFading && nowMs <= _fadeUntilMs[lane])
+                {
+                    Memory.WriteF64(entry + AutoOffsets.InputLane.LastInput, _fadeFrom[lane]);
+                    continue;
+                }
+
+                _fadeUntilMs[lane] = NotFading;
+                Memory.WriteF64(entry + AutoOffsets.InputLane.LastInput, 0.0);
+            }
+        }
+
+        private double Now(double chartMs)
+        {
+            return _clockBase == ClockChart ? chartMs / 1000.0 : _tickSeconds;
+        }
+
+        private void Calibrate(IntPtr lanes, double engineSeconds, double chartMs)
+        {
+            if (_clockBase != ClockUnknown || Presses == 0) return;
+            double chart = chartMs / 1000.0;
+            for (int lane = 0; lane < AutoOffsets.Plane.LaneCount; lane++)
+            {
+                IntPtr entry = AutoMemory.Lane(lanes, lane);
+                double judge = Memory.F64(entry + AutoOffsets.InputLane.JudgeTime);
+                if (double.IsNaN(judge) || double.IsInfinity(judge) || judge <= 0.0) continue;
+                double engineGap = Math.Abs(judge - engineSeconds);
+                double chartGap = Math.Abs(judge - chart);
+                if (engineGap > 5.0 && chartGap > 5.0) continue;
+                _clockBase = engineGap <= chartGap ? ClockEngineDouble : ClockChart;
+                return;
+            }
         }
 
         internal void Frame(IntPtr engine, double seconds, double chartMs)
         {
             if (!Memory.LooksLikeObject(engine)) return;
             _tickSeconds = seconds;
+            _frame++;
 
             if (chartMs < _lastMs - 500.0)
             {
@@ -87,35 +152,97 @@ namespace CustomSong.Replay
             if (_tick >= 0) state = _data.Ticks[_tick];
             else if (_data.Ticks.Count > 0) state = _data.Ticks[0];
             else state = default;
+
             Memory.WriteF32(engine + AutoOffsets.Engine.CursorRaw, state.Raw);
             Memory.WriteF32(engine + AutoOffsets.Engine.CursorClamped, state.Clamped);
             FeedFlick(engine, seconds, state.Raw);
             DrawCursor(state.Clamped, state.Raw, engine);
+
             IntPtr lanes = AutoMemory.InputLanes(engine);
             if (lanes != IntPtr.Zero)
             {
+                Calibrate(lanes, seconds, chartMs);
+                double now = Now(chartMs);
+
                 for (int lane = 0; lane < AutoOffsets.Plane.LaneCount; lane++)
                 {
                     IntPtr entry = AutoMemory.Lane(lanes, lane);
-                    Memory.WriteU8(entry + AutoOffsets.InputLane.PressEdge, 0);
-                    Memory.WriteU8(entry + AutoOffsets.InputLane.Consumed, 0);
+                    bool held = (state.Held & (1 << lane)) != 0;
 
-                    if ((state.Held & (1 << lane)) != 0)
+                    if (held)
                     {
+                        Memory.WriteU8(entry + AutoOffsets.InputLane.PressEdge, 0);
+                        Memory.WriteU8(entry + AutoOffsets.InputLane.Consumed, 0);
                         Memory.WriteU8(entry + AutoOffsets.InputLane.Held, 1);
-                        Memory.WriteF64(entry + AutoOffsets.InputLane.LastInput, seconds);
+                        Memory.WriteF64(entry + AutoOffsets.InputLane.LastInput, now);
+                        _lastHeldSeconds[lane] = now;
+                        _fadeUntilMs[lane] = NotFading;
                     }
                     else
                     {
+                        Memory.WriteU8(entry + AutoOffsets.InputLane.PressEdge, 0);
+                        Memory.WriteU8(entry + AutoOffsets.InputLane.Consumed, 0);
                         Memory.WriteU8(entry + AutoOffsets.InputLane.Held, 0);
-                        Memory.WriteF64(entry + AutoOffsets.InputLane.LastInput, 0.0);
+
+                        if (_held[lane])
+                        {
+                            double at = _lastHeldSeconds[lane];
+                            if (at > 0.0)
+                            {
+                                Memory.WriteF64(entry + AutoOffsets.InputLane.LastInput, at);
+                                _fadeFrom[lane] = at;
+                                _fadeUntilMs[lane] = chartMs + FadeWindowMs;
+                            }
+                            else
+                            {
+                                Memory.WriteF64(entry + AutoOffsets.InputLane.LastInput, 0.0);
+                            }
+                        }
+                        else if (_fadeUntilMs[lane] != NotFading && chartMs <= _fadeUntilMs[lane])
+                        {
+                            Memory.WriteF64(entry + AutoOffsets.InputLane.LastInput, _fadeFrom[lane]);
+                        }
+                        else
+                        {
+                            Memory.WriteF64(entry + AutoOffsets.InputLane.LastInput, 0.0);
+                            _fadeUntilMs[lane] = NotFading;
+                        }
                     }
+
+                    _held[lane] = held;
                 }
             }
 
             bool tab = ReplayScreen.KeyDown(ReplayScreen.TabKey);
             if (tab && !_tabDown) ReplayScreen.RequestReturn();
             _tabDown = tab;
+        }
+
+        private int PressedLane(ChartNote note, double chartMs, uint armed)
+        {
+            int first = Math.Max(0, Math.Min(AutoOffsets.Plane.LaneCount - 1, note.LaneFirst));
+            int last = Math.Max(first, Math.Min(AutoOffsets.Plane.LaneCount - 1, note.LaneLast));
+            if (last == first) return first;
+            int recorded = -1;
+            int at = _data.TickAt(chartMs);
+            for (int i = at; i >= 0 && i > at - 8 && recorded < 0; i--)
+            {
+                ReplayData.Tick state = _data.Ticks[i];
+                if (chartMs - state.Ms > 100.0) break;
+                int mask = state.Edges | state.Held;
+                for (int lane = first; lane <= last; lane++)
+                {
+                    if ((mask & (1 << lane)) == 0) continue;
+                    recorded = lane;
+                    break;
+                }
+            }
+
+            if (recorded >= 0 && (armed & (1u << recorded)) == 0) return recorded;
+
+            for (int lane = first; lane <= last; lane++)
+                if ((armed & (1u << lane)) == 0) return lane;
+            return recorded >= 0 ? recorded : first;
         }
 
         internal void Hb(IntPtr engine, double chartMs)
@@ -144,7 +271,7 @@ namespace CustomSong.Replay
                 if (double.IsNaN(offset) || double.IsInfinity(offset)) continue;
                 if (double.IsNaN(delta) || double.IsInfinity(delta)) continue;
                 if (offset + delta > point.Delta) continue;
-                int lane = Math.Max(0, Math.Min(AutoOffsets.Plane.LaneCount - 1, note.LaneFirst));
+                int lane = PressedLane(note, chartMs, armed);
                 IntPtr entry = AutoMemory.Lane(lanes, lane);
 
                 if (point.Kind == 3)
@@ -152,7 +279,7 @@ namespace CustomSong.Replay
                     bool heldPoint = point.Grade > 1;
                     Memory.WriteU8(entry + AutoOffsets.InputLane.Held, heldPoint ? (byte)1 : (byte)0);
                     Memory.WriteF64(entry + AutoOffsets.InputLane.LastInput,
-                                    heldPoint ? _tickSeconds : 0.0);
+                                    heldPoint ? Now(chartMs) : 0.0);
                     continue;
                 }
 
@@ -160,11 +287,19 @@ namespace CustomSong.Replay
                 uint bit = 1u << lane;
                 if ((armed & bit) != 0) continue;
                 armed |= bit;
+
+                for (int other = Math.Max(0, note.LaneFirst); other <= note.LaneLast; other++)
+                {
+                    if (other == lane || other >= AutoOffsets.Plane.LaneCount) continue;
+                    Memory.WriteU8(AutoMemory.Lane(lanes, other) + AutoOffsets.InputLane.Held, 0);
+                }
+
                 Memory.WriteF64(note.Address + AutoOffsets.Note.DeltaMs, point.Delta - offset);
                 Memory.WriteU8(entry + AutoOffsets.InputLane.PressEdge, 1);
                 Memory.WriteU8(entry + AutoOffsets.InputLane.Consumed, 0);
                 Memory.WriteU8(entry + AutoOffsets.InputLane.Held, 1);
-                Memory.WriteF64(entry + AutoOffsets.InputLane.LastInput, _tickSeconds);
+                Memory.WriteF64(entry + AutoOffsets.InputLane.LastInput, Now(chartMs));
+                _armedFrame[lane] = _frame;
                 Presses++;
             }
         }
@@ -364,5 +499,8 @@ namespace CustomSong.Replay
             if (_to < _from) _to = _from;
             while (_to < notes.Length && notes[_to].StartMs <= nowMs + AheadMs) _to++;
         }
+
+        private static double LastMs(ChartNote note) =>
+            note.EndMs > note.StartMs ? note.EndMs : note.StartMs;
     }
 }

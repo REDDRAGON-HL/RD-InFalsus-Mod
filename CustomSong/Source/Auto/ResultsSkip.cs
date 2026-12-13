@@ -83,8 +83,10 @@ namespace CustomSong.Auto
             if (leave != IntPtr.Zero)
                 _leave = (LeaveFn)Marshal.GetDelegateForFunctionPointer(leave, typeof(LeaveFn));
             else
-                ModLog.WarnRelease("autoplay: GameScene._Ok could not be found; the play will be sent " +
-                                   "to the song list without it");
+            {
+                    ModLog.WarnRelease("autoplay: GameScene._Ok could not be found; the play will be sent " +
+                                       "to the song list without it");
+            }
         }
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]

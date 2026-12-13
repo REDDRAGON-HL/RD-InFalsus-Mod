@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using CustomSong.Auto;
 
 namespace CustomSong.Replay
@@ -23,7 +23,6 @@ namespace CustomSong.Replay
             ReplayData data = Data;
             _player = null;
             _faulted = false;
-
             if (Pending && data != null && data.Recorded > 0)
             {
                 Pending = false;
@@ -66,9 +65,9 @@ namespace CustomSong.Replay
                 {
                     if (_player == null)
                     {
-                        if (Data == null || !Data.Matches(song.Chart))
+                        if (Data == null)
                         {
-                            Stop("the chart does not match the recording");
+                            Stop("there is no recording");
                             return;
                         }
 
@@ -127,6 +126,11 @@ namespace CustomSong.Replay
             }
         }
 
+        internal static void ShowFadeFrame(IntPtr track)
+        {
+            _player?.ShowFadeFrame(track);
+        }
+
         internal static void Hb(IntPtr engine, double chartMs)
         {
             if (_faulted) return;
@@ -138,6 +142,7 @@ namespace CustomSong.Replay
                     _player?.Hb(engine, chartMs);
 
                     _player?.Correct(chartMs);
+
                     return;
                 }
 

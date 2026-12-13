@@ -1,4 +1,4 @@
-extern alias UnityEngineCore;
+﻿extern alias UnityEngineCore;
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -144,7 +144,9 @@ namespace CustomSong.Auto
             if (__exception is ArgumentException && __exception.Message.Contains("cannot be greater"))
             {
                 if (_holdClampReports++ < 4)
-                    ModLog.Warn("autoplay: a hold's tail clamped negative; that frame's draw was skipped");
+                {
+                        ModLog.Warn("autoplay: a hold's tail clamped negative; that frame's draw was skipped");
+                }
                 return null;
             }
 
@@ -328,6 +330,7 @@ namespace CustomSong.Auto
                 _track = HarmonyHooks.Pointer(__instance);
                 if (!Memory.LooksLikeObject(_track)) return;
                 if (Writing) AutoSong.Current.Floor.ShowFadeFrame(_track);
+                else if (ReplayCore.Playing) ReplayCore.ShowFadeFrame(_track);
             }
             catch (Exception e)
             {

@@ -205,8 +205,11 @@ namespace CustomSong
             if (!json && !LooksText(bytes))
             {
                 if (LooksPlainText(bytes))
-                    ModLog.WarnRelease($"chart '{seed}' is text but not a chart this loader reads " +
-                                       $"(first row: '{FirstRow(bytes)}'); it is passed to the game as it is");
+                {
+                        ModLog.WarnRelease($"chart '{seed}' is text but not a chart this loader reads " +
+                                           $"(first row: '{FirstRow(bytes)}'); it is passed to the game as it is");
+                }
+
                 return bytes;
             }
 

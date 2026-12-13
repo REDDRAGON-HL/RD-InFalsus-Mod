@@ -121,8 +121,11 @@ namespace CustomSong
             ok &= (Song.RewardStyle = FieldResolver.Field("SongInfo", "RewardStyle")) >= 0;
             Song.Copyright = FieldResolver.Field("SongInfo", "Copyright");
             if (Song.Copyright < 0)
-                ModLog.WarnRelease("the song card's copyright line could not be found in this build; " +
-                                   "custom songs print none there");
+            {
+                    ModLog.WarnRelease("the song card's copyright line could not be found in this build; " +
+                                       "custom songs print none there");
+            }
+
             ok &= (Chart.Id = FieldResolver.Field("SongChartInfo", "Id")) >= 0;
             ok &= (Chart.Available = FieldResolver.Field("SongChartInfo", "Available")) >= 0;
             ok &= (Chart.Difficulty = FieldResolver.Field("SongChartInfo", "Difficulty")) >= 0;

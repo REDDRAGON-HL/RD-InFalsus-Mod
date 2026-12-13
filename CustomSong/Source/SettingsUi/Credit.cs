@@ -46,6 +46,7 @@ namespace CustomSong
         private static IntPtr _clone;
         private static IntPtr[] _texts;
         private static string _written;
+        private static IntPtr _writtenSong;
         private static bool _mirrored;
         private static float _rowOffsetX;
         private static float _rowOffsetY;
@@ -111,7 +112,8 @@ namespace CustomSong
                 string designer = Field(songInfo, index, ChartDesigner);
                 if (string.IsNullOrEmpty(designer))
                     Report($"the selected chart has no designer (slot {index})");
-                Write(string.IsNullOrEmpty(designer) ? None : designer);
+
+                Write(string.IsNullOrEmpty(designer) ? None : designer, songInfo);
             }
             catch (Exception e)
             {
@@ -151,6 +153,7 @@ namespace CustomSong
 
             if (!row.activeInHierarchy)
                 Note("the game's credit row is off with the chart's illustrator; both lines stay off");
+            PurgeDuplicates(parent);
 
             if (_clone != IntPtr.Zero)
             {
@@ -170,6 +173,7 @@ namespace CustomSong
             copy.name = CloneName;
             _clone = copy.Pointer;
             _written = null;
+            _writtenSong = IntPtr.Zero;
             _mirrored = false;
             CaptureRowOffset(row.transform);
             FreshSlots(copy.transform);
@@ -183,6 +187,39 @@ namespace CustomSong
             if (!copy.activeSelf) copy.SetActive(true);
             Place(copy.transform);
             return _clone;
+        }
+
+        private static void PurgeDuplicates(Transform row)
+        {
+            int children = row.childCount;
+            for (int i = children - 1; i >= 0; i--)
+            {
+                Transform child = row.GetChild(i);
+                if (child == null) continue;
+                GameObject go;
+                try
+                {
+                    go = child.gameObject;
+                }
+                catch (Exception)
+                {
+                    continue;
+                }
+
+                if (go == null || go.name != CloneName) continue;
+                if (go.Pointer == _clone) continue;
+
+                ModLog.WarnRelease("chart credit: a copy from an earlier transition was still " +
+                                   "under the row; it is removed");
+                try
+                {
+                    UnityEngineCore::UnityEngine.Object.Destroy(go);
+                }
+                catch (Exception e)
+                {
+                    Guard("dropping an old credit copy", e);
+                }
+            }
         }
 
         private static bool ParentedUnder(IntPtr copy, Transform row)
@@ -335,7 +372,7 @@ namespace CustomSong
             SetText(text, caption);
         }
 
-        private static void Write(string designer)
+        private static void Write(string designer, IntPtr songInfo)
         {
             if (_texts == null || _texts.Length < 2) return;
             string caption = Caption();
@@ -346,6 +383,7 @@ namespace CustomSong
             bool drawn = SetText(_texts[0], caption);
             bool named = SetText(_texts[1], designer);
             _written = wanted;
+            _writtenSong = songInfo;
 
             ModLog.Load($"chart credit: '{caption}' / '{designer}' " +
                         $"({(drawn && named ? "ok" : "written, one was rebuilt")})");

@@ -175,6 +175,14 @@ namespace CustomSong.Replay
 
         internal ReplayData Finish()
         {
+            double last = _data.Ticks.Count > 0 ? _data.Ticks[_data.Ticks.Count - 1].Ms : 0.0;
+
+            if (_data.LastMs - last > 3000.0)
+            {
+                    ModLog.WarnRelease($"replay: this recording stops at {last / 1000.0:F1}s " +
+                                       $"of a {_data.LastMs / 1000.0:F1}s chart");
+            }
+
             return _data;
         }
 
@@ -189,9 +197,12 @@ namespace CustomSong.Replay
             }
 
             _windowMs = nowMs;
-            while (_from < notes.Length && notes[_from].StartMs < nowMs - BackMs) _from++;
+            while (_from < notes.Length && LastMs(notes[_from]) < nowMs - BackMs) _from++;
             if (_to < _from) _to = _from;
             while (_to < notes.Length && notes[_to].StartMs <= nowMs + AheadMs) _to++;
         }
+
+        private static double LastMs(ChartNote note) =>
+            note.EndMs > note.StartMs ? note.EndMs : note.StartMs;
     }
 }

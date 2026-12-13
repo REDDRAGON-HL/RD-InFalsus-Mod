@@ -143,7 +143,9 @@ namespace CustomSong
             catch (Exception e)
             {
                 if (_errors++ < 3)
-                    ModLog.WarnRelease("showtext: the overlay could not be drawn: " + ModLog.Describe(e));
+                {
+                        ModLog.WarnRelease("showtext: the overlay could not be drawn: " + ModLog.Describe(e));
+                }
             }
         }
 

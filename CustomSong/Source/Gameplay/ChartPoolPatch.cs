@@ -152,8 +152,10 @@ namespace CustomSong
             }
 
             if (patched != 2)
-                ModLog.Warn($"only {patched} of the judge's two 8096 tables were raised; " +
-                            "a chart with more than 8096 notes will stop judging");
+            {
+                    ModLog.Warn($"only {patched} of the judge's two 8096 tables were raised; " +
+                                "a chart with more than 8096 notes will stop judging");
+            }
         }
 
         private static bool StoredAfter(byte* at, byte reg, byte displacement)
@@ -192,7 +194,9 @@ namespace CustomSong
             }
 
             if (patched != 2)
-                ModLog.Warn($"only {patched} of the two points pools were raised");
+            {
+                    ModLog.Warn($"only {patched} of the two points pools were raised");
+            }
         }
 
         private static bool Swap(IntPtr at, int value)
