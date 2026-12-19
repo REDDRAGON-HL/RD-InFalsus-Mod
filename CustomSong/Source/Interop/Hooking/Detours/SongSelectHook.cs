@@ -24,7 +24,7 @@ namespace CustomSong
 
         private static bool InstallSongSelect()
         {
-            IntPtr target = MethodResolver.ByRuntime("SongSelectScene", "_MN", SceneImage, SceneNamespace);
+            IntPtr target = MethodResolver.ByRuntime("SongSelectScene", "_Sm", SceneImage, SceneNamespace);
             if (target == IntPtr.Zero)
             {
                 ModLog.Warn("SongSelectScene._MN could not be resolved; a song with a picture per " +
@@ -46,7 +46,7 @@ namespace CustomSong
 
         private static bool InstallPreviewRecord()
         {
-            IntPtr target = MethodResolver.ByRuntime("SongSelectScene", "_qN", SceneImage, SceneNamespace);
+            IntPtr target = MethodResolver.ByRuntime("SongSelectScene", "_wm", SceneImage, SceneNamespace);
             if (target == IntPtr.Zero)
             {
                 ModLog.Warn("SongSelectScene._qN could not be resolved; the preview will keep the " +
@@ -115,8 +115,9 @@ namespace CustomSong
             {
                 try
                 {
-                    bool changed = CurrentSong.Applying(self, songId, difficulty);
-                    SongCatalog.ShowForDifficulty(songId, difficulty);
+                    byte wanted = SongCatalog.PlayableFlag(songId, difficulty);
+                    bool changed = CurrentSong.Applying(self, songId, wanted);
+                    SongCatalog.ShowForDifficulty(songId, wanted);
                     shadowed = CurrentSong.ShadowUnlessSongChanged(self, songId, changed);
                     if (shadowed) ApplyReloaded++;
                 }
@@ -126,7 +127,8 @@ namespace CustomSong
                 }
             }
 
-            byte applied = _applyTramp(self, songId, difficulty, transition, methodInfo);
+            byte appliedFlag = SongCatalog.PlayableFlag(songId, difficulty);
+            byte applied = _applyTramp(self, songId, appliedFlag, transition, methodInfo);
             if (shadowed) CurrentSong.Unshadow(self, songId);
             return applied;
         }
@@ -138,11 +140,18 @@ namespace CustomSong
                                                 byte difficulty, byte flags, IntPtr methodInfo);
         private static NativeHook<DifficultyStateFn> _state;
         private static DifficultyStateFn _stateTramp;
+        private static NativeHook<DifficultyStateFn> _stateReason;
+        private static DifficultyStateFn _stateReasonTramp;
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate byte DifficultyLockFn(IntPtr self, IntPtr songInfo, byte difficulty, IntPtr methodInfo);
+        private static NativeHook<DifficultyLockFn> _lockState;
+        private static DifficultyLockFn _lockStateTramp;
         internal static long DifficultyAsked, DifficultyOurs;
 
         private static bool InstallDifficultyState()
         {
-            IntPtr target = MethodResolver.ByRuntime("_NH", "_UoA", SceneImage, SaveNamespace);
+            IntPtr target = MethodResolver.ByRuntime("_qI", "_Wbb", SceneImage, SaveNamespace);
             if (target == IntPtr.Zero)
             {
                 ModLog.Error("_NH._UoA: no method by that name in this build; a custom song's " +
@@ -159,7 +168,61 @@ namespace CustomSong
             };
             _state.Attach();
             _stateTramp = _state.Trampoline;
-            return Landed(Hook.DifficultyState, target, prologue);
+            IntPtr reason = MethodResolver.ByRuntime("_qI", "_wbb", SceneImage, SaveNamespace);
+            bool reasonOk = false;
+            if (reason != IntPtr.Zero)
+            {
+                byte[] reasonPrologue = Prologue(reason);
+                _stateReason = new NativeHook<DifficultyStateFn>
+                {
+                    Target = reason,
+                    Detour = (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, byte, byte, IntPtr, byte>)&DifficultyReasonDetour,
+                };
+                _stateReason.Attach();
+                _stateReasonTramp = _stateReason.Trampoline;
+                reasonOk = Landed(Hook.DifficultyState, reason, reasonPrologue);
+            }
+
+            IntPtr lockState = MethodResolver.ByRuntime("_qI", "_gbb", SceneImage, SaveNamespace);
+            bool lockOk = false;
+            if (lockState != IntPtr.Zero)
+            {
+                byte[] lockPrologue = Prologue(lockState);
+                _lockState = new NativeHook<DifficultyLockFn>
+                {
+                    Target = lockState,
+                    Detour = (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, byte, IntPtr, byte>)&DifficultyLockDetour,
+                };
+                _lockState.Attach();
+                _lockStateTramp = _lockState.Trampoline;
+                lockOk = Landed(Hook.DifficultyState, lockState, lockPrologue);
+            }
+            else
+            {
+                ModLog.Warn("_qI._gbb was not found; the new lock-state getter is not hooked");
+            }
+
+            return Landed(Hook.DifficultyState, target, prologue) & reasonOk & lockOk;
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static byte DifficultyLockDetour(IntPtr self, IntPtr songInfo, byte difficulty, IntPtr methodInfo)
+        {
+            if (!Faulted)
+            {
+                try
+                {
+                    if (Ours(songInfo, difficulty, out ChartInfo info, out int index, out bool hasChart) &&
+                        (hasChart || (difficulty == 1 && HasAnyChart(info))))
+                        return (byte)2;
+                }
+                catch (Exception e)
+                {
+                    Fault(Hook.DifficultyState, e);
+                }
+            }
+
+            return _lockStateTramp(self, songInfo, difficulty, methodInfo);
         }
 
         private static void DetachDifficultyState()
@@ -167,6 +230,35 @@ namespace CustomSong
             _state?.Detach();
             _state = null;
             _stateTramp = null;
+            _stateReason?.Detach();
+            _stateReason = null;
+            _stateReasonTramp = null;
+            _lockState?.Detach();
+            _lockState = null;
+            _lockStateTramp = null;
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static byte DifficultyReasonDetour(IntPtr save, IntPtr access, IntPtr songInfo, byte difficulty,
+                                                   byte flags, IntPtr methodInfo)
+        {
+            if (!Faulted)
+            {
+                try
+                {
+                    if (Ours(songInfo, difficulty, out ChartInfo info, out int index, out bool hasChart))
+                    {
+                        bool resolved = hasChart || (flags == byte.MaxValue && difficulty == 1 && HasAnyChart(info));
+                        return resolved ? (byte)2 : (byte)0;
+                    }
+                }
+                catch (Exception e)
+                {
+                    Fault(Hook.DifficultyState, e);
+                }
+            }
+
+            return _stateReasonTramp(save, access, songInfo, difficulty, flags, methodInfo);
         }
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -180,10 +272,11 @@ namespace CustomSong
             {
                 try
                 {
-                    if (Ours(songInfo, difficulty, out ChartInfo info, out int index))
+                    if (Ours(songInfo, difficulty, out ChartInfo info, out int index, out bool hasChart))
                     {
                         DifficultyOurs++;
-                        return info.NoChart[index] ? (byte)0 : (byte)2;
+                        bool resolved = hasChart || (flags == byte.MaxValue && difficulty == 1 && HasAnyChart(info));
+                        return resolved ? (byte)2 : (byte)0;
                     }
                 }
                 catch (Exception e)
@@ -195,14 +288,26 @@ namespace CustomSong
             return _stateTramp(save, access, songInfo, difficulty, flags, methodInfo);
         }
 
-        private static bool Ours(IntPtr songInfo, byte difficulty, out ChartInfo info, out int index)
+        private static bool Ours(IntPtr songInfo, byte difficulty, out ChartInfo info, out int index,
+                                 out bool hasChart)
         {
             info = null;
             index = -1;
+            hasChart = false;
             if (!Offsets.Ready || !Memory.LooksLikeObject(songInfo)) return false;
             if (!SongCatalog.ById.TryGetValue(Memory.U16(songInfo + Offsets.Song.Id), out info)) return false;
             index = SongCatalog.DifficultyIndexOf(difficulty);
-            return index >= 0;
+            if (index < 0) return false;
+            hasChart = info.NoChart == null || index >= info.NoChart.Length || !info.NoChart[index];
+            return true;
+        }
+
+        private static bool HasAnyChart(ChartInfo info)
+        {
+            if (info.NoChart == null) return true;
+            for (int d = 0; d < 4; d++)
+                if (d >= info.NoChart.Length || !info.NoChart[d]) return true;
+            return false;
         }
     }
 }

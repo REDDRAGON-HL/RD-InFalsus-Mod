@@ -17,9 +17,9 @@ namespace CustomSong
         private const int ColorStride = 0x10;
         private const int EdgeCenterRed = 0x68;
         private const int EdgeGlowRed = 0x78;
-        private const int TrackPoolA = 0x2C8;
-        private const int TrackPoolB = 0x2D0;
-        private const int TrackEngine = 0x830;
+        private const int TrackPoolA = 0x2F0;
+        private const int TrackPoolB = 0x2F8;
+        private const int TrackEngine = 0x878;
         private const int EngineChartTime = 0xD0;
         private const int TimingGroupMask = 0x1FFFFFFF;
 
@@ -116,6 +116,7 @@ namespace CustomSong
 
         private static void DestroyPostfix(Il2CppObjectBase __instance)
         {
+            LatencyCalibration.End();
             if (!SceneDirectives.Any && !GroupSpeed.Any) return;
             Reset();
         }
@@ -196,8 +197,10 @@ namespace CustomSong
             var layout = new Layout();
             try
             {
-                layout.Active = Field(klass, "_QXA");
-                layout.Spare = Field(klass, "_rXA");
+                layout.Active = Field(klass, "_CHb");
+                layout.Spare = Field(klass, "_dHb");
+                if (layout.Active < 0) layout.Active = Field(klass, "_QXA");
+                if (layout.Spare < 0) layout.Spare = Field(klass, "_rXA");
                 IntPtr dict = layout.Active >= 0 ? Memory.Ptr(pool + layout.Active) : IntPtr.Zero;
                 IntPtr dictClass = Memory.LooksLikeObject(dict)
                     ? IL2CPP.il2cpp_object_get_class(dict)
@@ -240,7 +243,9 @@ namespace CustomSong
             if (_unreadable.Add(klass))
             {
                 ModLog.Warn("scene rows: the sky-area pools are not readable yet; " +
-                            "setcolor and hidegroup wait for them");
+                            $"setcolor and hidegroup wait for them (active={layout.Active} " +
+                            $"spare={layout.Spare} entries={layout.Entries} key={layout.Key} " +
+                            $"value={layout.Value} item4={layout.Item4})");
             }
 
             return null;
@@ -481,6 +486,8 @@ namespace CustomSong
 
         internal static void Retire()
         {
+            LatencyCalibration.End();
+
             foreach (KeyValuePair<IntPtr, Applied> item in _applied)
             {
                 try

@@ -6,17 +6,14 @@ namespace CustomSong
 {
     internal static unsafe class HelpRow
     {
-        private const int RvaAddRow = 0x6F4EB0;
+        private const int RvaAddRow = 0x677510;
         internal const int TextSize = 0x50;
         private const int ClosureBody = 0x10;
         private const int TextString = 0x10;
-        private const int TitleBlock = 0x128;
-        private const int BodyBlock = 0x178;
-        private const int HeadingText = 0xB8;
-        private const int SecondText = 0xC0;
+        private const int MainBodyText = 0x30;
+        private const int SubBodyText = 0x38;
         private static delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, void> _addRow;
         private static delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr> _createText;
-        private static delegate* unmanaged[Cdecl]<IntPtr, IntPtr, int, void> _setText;
         private static bool _asked;
         internal static bool Ready => _addRow != null && _createText != null;
 
@@ -44,34 +41,93 @@ namespace CustomSong
         {
             IntPtr modal = Modal();
             if (!Memory.LooksLikeObject(modal)) return;
-            byte* words = stackalloc byte[TextSize];
-            new Span<byte>(words, TextSize).Clear();
-            _createText((IntPtr)words, Il2CppInterop.Runtime.IL2CPP.ManagedStringToIl2Cpp(question));
-            Buffer.MemoryCopy(words, (void*)(modal + TitleBlock), TextSize, TextSize);
-            Buffer.MemoryCopy(words, (void*)(modal + BodyBlock), TextSize, TextSize);
-            if (_setText == null) return;
-            IntPtr heading = Memory.Ptr(modal + HeadingText);
-            if (Memory.LooksLikeObject(heading)) _setText(heading, (IntPtr)words, 0);
-            IntPtr second = Memory.Ptr(modal + SecondText);
-            if (Memory.LooksLikeObject(second)) _setText(second, (IntPtr)words, 0);
+            int mainAt = FieldResolver.Lookup("LayerCanvasModal", "mainBodyText");
+            if (mainAt < 0) mainAt = MainBodyText;
+            int subAt = FieldResolver.Lookup("LayerCanvasModal", "subBodyText");
+            if (subAt < 0) subAt = SubBodyText;
+            IntPtr main = Memory.Ptr(modal + mainAt);
+            IntPtr sub = Memory.Ptr(modal + subAt);
+            bool one = LayerText.Set(main, question);
+            bool two = LayerText.Set(sub, question);
+            if (!one && !two)
+                ModLog.Warn("help rows: the box's text nodes could not be written; the game's own words stay");
+        }
+
+        internal static void Hide(IntPtr menu)
+        {
+            if (!Memory.LooksLikeObject(menu)) return;
+
+            try
+            {
+                IntPtr klass = Il2CppInterop.Runtime.IL2CPP.il2cpp_object_get_class(menu);
+                IntPtr getGameObject = klass == IntPtr.Zero
+                    ? IntPtr.Zero
+                    : Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(
+                        klass, "get_gameObject", 0);
+                if (getGameObject == IntPtr.Zero) return;
+                IntPtr raised = IntPtr.Zero;
+                IntPtr layer = Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(
+                    getGameObject, menu, null, ref raised);
+                if (raised != IntPtr.Zero || !Memory.LooksLikeObject(layer)) return;
+                IntPtr layerClass = Il2CppInterop.Runtime.IL2CPP.il2cpp_object_get_class(layer);
+                IntPtr setActive = layerClass == IntPtr.Zero
+                    ? IntPtr.Zero
+                    : Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(
+                        layerClass, "SetActive", 1);
+                if (setActive == IntPtr.Zero) return;
+                bool off = false;
+                IntPtr* args = stackalloc IntPtr[1];
+                args[0] = (IntPtr)(&off);
+                raised = IntPtr.Zero;
+                Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(setActive, layer, (void**)args, ref raised);
+            }
+            catch (Exception e)
+            {
+                ModLog.Warn("help rows: the help menu's layer could not be hidden: " +
+                            ModLog.Describe(e));
+            }
         }
 
         private static IntPtr Modal()
         {
-            IntPtr klass = FieldResolver.ClassPointer("UiModal");
-            if (klass == IntPtr.Zero) return IntPtr.Zero;
-            IntPtr statics = FieldResolver.Statics(klass);
-            if (statics == IntPtr.Zero) return IntPtr.Zero;
-            return Memory.Ptr(statics);
+            try
+            {
+                IntPtr scene = Il2CppInterop.Runtime.IL2CPP.GetIl2CppClass(
+                    "Game.dll", "ifapp.Game.Scenes", "CoreScene");
+                if (scene != IntPtr.Zero)
+                {
+                    IntPtr statics = FieldResolver.Statics(scene);
+                    IntPtr instance = statics == IntPtr.Zero ? IntPtr.Zero : Memory.Ptr(statics);
+                    if (Memory.LooksLikeObject(instance))
+                    {
+                        int at = FieldResolver.Lookup("CoreScene", "LayerCanvasModal");
+                        if (at < 0) at = 0x40;
+                        IntPtr modal = Memory.Ptr(instance + at);
+                        if (Memory.LooksLikeObject(modal)) return modal;
+                    }
+                }
+
+                IntPtr getter = MethodResolver.MethodInfoByRuntime(
+                    "LayerCanvasModal", "_SjA", "Game.dll", "ifapp.Game.UI.LayerCanvas", 0);
+                if (getter == IntPtr.Zero) return IntPtr.Zero;
+                IntPtr raised = IntPtr.Zero;
+                IntPtr current = Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(
+                    getter, IntPtr.Zero, null, ref raised);
+                return raised == IntPtr.Zero && Memory.LooksLikeObject(current) ? current : IntPtr.Zero;
+            }
+            catch (Exception)
+            {
+                return IntPtr.Zero;
+            }
         }
 
         private static bool Resolve()
         {
             if (_asked) return Ready;
             _asked = true;
-            IntPtr add = MethodResolver.ByName("TutorialReplayContainer", "_VJ");
+            IntPtr add = MethodResolver.ByName("TutorialReplayContainer", "_tH");
             if (add == IntPtr.Zero)
-                add = MethodResolver.ByRuntime("TutorialReplayContainer", "_VJ", "Game.dll",
+                add = MethodResolver.ByRuntime("TutorialReplayContainer", "_tH", "Game.dll",
                                                "ifapp.Game.Scenes");
             if (add == IntPtr.Zero && GameAssembly.Base != IntPtr.Zero)
                 add = GameAssembly.Base + RvaAddRow;
@@ -87,45 +143,7 @@ namespace CustomSong
             }
 
             _addRow = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, void>)add;
-            IntPtr setter = TextSetter();
-            if (setter != IntPtr.Zero)
-                _setText = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, int, void>)*(IntPtr*)setter;
-            else
-            {
-                    ModLog.Warn("help rows: the box keeps the game's own words");
-            }
-
             return true;
-        }
-
-        private static IntPtr TextSetter()
-        {
-            IntPtr klass = Il2CppInterop.Runtime.IL2CPP.GetIl2CppClass("FastText.dll", "FastText", "FastText");
-            if (klass == IntPtr.Zero) return IntPtr.Zero;
-
-            try
-            {
-                Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_class_init(klass);
-                IntPtr iter = IntPtr.Zero;
-                IntPtr method;
-                while ((method = Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_methods(klass, ref iter)) != IntPtr.Zero)
-                {
-                    if (Il2CppInterop.Runtime.IL2CPP.il2cpp_method_get_name_(method) != "SetText") continue;
-                    if ((int)Il2CppInterop.Runtime.IL2CPP.il2cpp_method_get_param_count(method) != 2) continue;
-                    IntPtr type = Il2CppInterop.Runtime.IL2CPP.il2cpp_method_get_param(method, 0);
-                    if (type == IntPtr.Zero) continue;
-                    IntPtr typeClass = Il2CppInterop.Runtime.IL2CPP.il2cpp_class_from_type(type);
-                    if (typeClass == IntPtr.Zero) continue;
-                    if (Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_name_(typeClass) != "TextParameters") continue;
-                    return method;
-                }
-            }
-            catch (Exception e)
-            {
-                ModLog.Warn("help rows: the text setter could not be walked: " + ModLog.Describe(e));
-            }
-
-            return IntPtr.Zero;
         }
     }
 }

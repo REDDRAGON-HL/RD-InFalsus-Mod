@@ -15,7 +15,7 @@ namespace CustomSong
 
         private static bool InstallChartStart()
         {
-            IntPtr target = MethodResolver.ByName("GameScene", "_rk");
+            IntPtr target = MethodResolver.ByName("GameScene", "_Ti");
             if (target == IntPtr.Zero) return false;
             byte[] prologue = Prologue(target);
             _rk = new NativeHook<RkFn>
@@ -52,6 +52,8 @@ namespace CustomSong
                 {
                     Fault(Hook.ChartStart, e);
                 }
+
+                Credit.NoteGameplayStart();
             }
 
             return _rkTramp(self, methodInfo);

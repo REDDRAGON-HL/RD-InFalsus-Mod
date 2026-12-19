@@ -34,14 +34,14 @@ namespace CustomSong
 
         private const int AreaMeshRenderer = 0x30;
         private const int AreaColorDetails = 0x38;
-        private const int TrackNotesContainer = 0x1F0;
-        private const int TrackHomePosition = 0x318;
-        private const int TrackRestPosition = 0x38C;
-        private const int TrackWidth = 0x478;
-        private const int TrackNoteWidthScale = 0x47C;
-        private const int TrackBaseSpeed = 0x4A8;
-        private const int TrackDepthFactor = 0x4C0;
-        private const int TrackEngine = 0x830;
+        private const int TrackNotesContainer = 0x218;
+        private const int TrackHomePosition = 0x340;
+        private const int TrackRestPosition = 0x3B4;
+        private const int TrackWidth = 0x4A0;
+        private const int TrackNoteWidthScale = 0x4A4;
+        private const int TrackBaseSpeed = 0x4D0;
+        private const int TrackDepthFactor = 0x4E8;
+        private const int TrackEngine = 0x878;
         private const int EngineChartTime = 0xD0;
         private const double NativeQuickLeadMs = 2000.0;
         private const string SceneNamespace = "ifapp.Game.Scenes.Game";
@@ -544,12 +544,18 @@ namespace CustomSong
                 if (_trackClass == IntPtr.Zero) { Disable("the track class was not readable"); return false; }
 
                 _notesContainer = Field(_trackClass, "notesContainer", TrackNotesContainer);
-                _restPosition = Field(_trackClass, "_enA", TrackRestPosition);
-                _homePosition = Field(_trackClass, "_ZMA", TrackHomePosition);
-                _trackWidth = Field(_trackClass, "_nnA", TrackWidth);
-                _noteWidthScale = Field(_trackClass, "_NnA", TrackNoteWidthScale);
-                _baseSpeed = Field(_trackClass, "_qnA", TrackBaseSpeed);
-                _depthFactor = Field(_trackClass, "_RnA", TrackDepthFactor);
+                _restPosition = Field(_trackClass, "_IMA", TrackRestPosition);
+                if (_restPosition < 0) _restPosition = Field(_trackClass, "_enA", TrackRestPosition);
+                _homePosition = Field(_trackClass, "_eMA", TrackHomePosition);
+                if (_homePosition < 0) _homePosition = Field(_trackClass, "_ZMA", TrackHomePosition);
+                _trackWidth = Field(_trackClass, "_RMA", TrackWidth);
+                if (_trackWidth < 0) _trackWidth = Field(_trackClass, "_nnA", TrackWidth);
+                _noteWidthScale = Field(_trackClass, "_sMA", TrackNoteWidthScale);
+                if (_noteWidthScale < 0) _noteWidthScale = Field(_trackClass, "_NnA", TrackNoteWidthScale);
+                _baseSpeed = Field(_trackClass, "_UMA", TrackBaseSpeed);
+                if (_baseSpeed < 0) _baseSpeed = Field(_trackClass, "_qnA", TrackBaseSpeed);
+                _depthFactor = Field(_trackClass, "_wMA", TrackDepthFactor);
+                if (_depthFactor < 0) _depthFactor = Field(_trackClass, "_RnA", TrackDepthFactor);
                 _prefab = Field(_trackClass, "safeAreaPrefab", -1);
                 _prefabShadow = Field(_trackClass, "safeAreaShadowPrefab", -1);
                 _prefabSide = Field(_trackClass, "sideNotePrefab", -1);
@@ -591,7 +597,7 @@ namespace CustomSong
             if (_kzMethod != IntPtr.Zero) return true;
             if (_askedKz) return false;
             _askedKz = true;
-            _kzMethod = MethodResolver.MethodInfoByRuntime("SkySafeArea", "_KZ", GameImage, SceneNamespace);
+            _kzMethod = MethodResolver.MethodInfoByRuntime("SkySafeArea", "_yY", GameImage, SceneNamespace);
             if (_kzMethod == IntPtr.Zero)
             {
                 Disable("SkySafeArea._KZ was not found");
@@ -628,7 +634,7 @@ namespace CustomSong
             if (_getComponent == IntPtr.Zero)
             {
                 _getComponent = MethodResolver.MethodInfoByRuntime(
-                    "GameObject", "GetComponent", "UnityEngine.CoreModule.dll", "UnityEngine", 1);
+                    "GameObject", "GetComponentFastPath", "UnityEngine.CoreModule.dll", "UnityEngine", 1);
                 if (_getComponent == IntPtr.Zero) return IntPtr.Zero;
             }
 

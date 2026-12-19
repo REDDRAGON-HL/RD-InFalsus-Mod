@@ -29,7 +29,8 @@ namespace CustomSong.Auto
             if (lnp != Current._owner)
             {
                 AutoMark.Ran = false;
-                AutoResults.BlockParticles(AutoSwitch.On);
+                bool auto = AutoSwitch.On || LatencyCalibration.ForcedAuto;
+                AutoResults.BlockParticles(auto);
                 IntPtr engine = Current.Engine;
                 Current = new AutoSong(lnp, Current.Floor);
                 Current.Engine = engine;

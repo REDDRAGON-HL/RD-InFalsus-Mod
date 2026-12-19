@@ -10,7 +10,8 @@ namespace CustomSong
         private const string SongSelect = "ifapp.Game.Scenes.SongSelect";
         private const string GameUi = "ifapp.Game.Scenes.Game.UI";
         private const string Pack = "ifapp.Game";
-        private const int RvaTransition = 0x47AE10;
+        private const int RvaTransition = 0x608430;
+        private const int RvaTransitionButton = 0x462680;
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void CardFn(IntPtr self, IntPtr current, IntPtr animation);
@@ -31,6 +32,14 @@ namespace CustomSong
         private delegate void TransitionFn(IntPtr self, IntPtr songInfo, byte difficulty, IntPtr result, byte k);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void FullTransitionFn(IntPtr self, IntPtr vi, IntPtr songInfo, byte difficulty,
+                                               IntPtr result, IntPtr encDetail, IntPtr encResult, byte k);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void TransitionButtonFn(IntPtr self, IntPtr receiver, IntPtr dataAccess,
+                                                 IntPtr songInfo, byte difficulty, byte selected);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate void PackCardFn(IntPtr self, IntPtr dataAccess, IntPtr current);
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -44,6 +53,8 @@ namespace CustomSong
         private static NativeHook<SmallCardFn> _smallCard;
         private static NativeHook<ResultsFn> _results;
         private static NativeHook<TransitionFn> _transition;
+        private static NativeHook<FullTransitionFn> _transitionFull;
+        private static NativeHook<TransitionButtonFn> _transitionButton;
         private static NativeHook<PackCardFn> _packCard;
         private static NativeHook<PackSongFn> _packSong;
         private static NativeHook<PackLevelFn> _packLevel;
@@ -53,6 +64,8 @@ namespace CustomSong
         private static SmallCardFn _smallCardTramp;
         private static ResultsFn _resultsTramp;
         private static TransitionFn _transitionTramp;
+        private static FullTransitionFn _transitionFullTramp;
+        private static TransitionButtonFn _transitionButtonTramp;
         private static PackCardFn _packCardTramp;
         private static PackSongFn _packSongTramp;
         private static PackLevelFn _packLevelTramp;
@@ -73,6 +86,7 @@ namespace CustomSong
             Count(InstallPackSong());
             Count(InstallPackLevel());
             Count(InstallTransition());
+            Count(InstallTransitionButton());
             installed = took;
             attempted = tried;
             return took > 0;
@@ -89,6 +103,8 @@ namespace CustomSong
             _packSong?.Detach();
             _packLevel?.Detach();
             _transition?.Detach();
+            _transitionFull?.Detach();
+            _transitionButton?.Detach();
             _card = null;
             _button = null;
             _hud = null;
@@ -98,10 +114,12 @@ namespace CustomSong
             _packSong = null;
             _packLevel = null;
             _transition = null;
+            _transitionFull = null;
+            _transitionButton = null;
             _entries.Clear();
         }
 
-        internal static bool WatchesTransition => _transition != null;
+        internal static bool WatchesTransition => _transition != null || _transitionFull != null;
 
         private static bool Attach<T>(ref NativeHook<T> hook, string label, IntPtr target, Delegate detour)
             where T : Delegate
@@ -132,7 +150,7 @@ namespace CustomSong
 
         private static bool InstallCard()
         {
-            IntPtr target = MethodResolver.ByRuntime("LargeSongCard", "_OS", "Game.dll", SongSelect);
+            IntPtr target = MethodResolver.ByRuntime("LargeSongCard", "_vR", "Game.dll", SongSelect);
             if (!Attach(ref _card, "LargeSongCard._OS", target, (CardFn)CardDetour)) return false;
             _cardTramp = _card.Trampoline;
             return true;
@@ -140,7 +158,7 @@ namespace CustomSong
 
         private static bool InstallButton()
         {
-            IntPtr target = MethodResolver.ByRuntime("SongSelectDifficultyButton", "_Sp", "Game.dll", Scenes);
+            IntPtr target = MethodResolver.ByRuntime("SongSelectDifficultyButton", "_Hm", "Game.dll", Scenes);
             if (!Attach(ref _button, "SongSelectDifficultyButton._Sp", target, (ButtonFn)ButtonDetour)) return false;
             _buttonTramp = _button.Trampoline;
             return true;
@@ -148,7 +166,7 @@ namespace CustomSong
 
         private static bool InstallHud()
         {
-            IntPtr target = MethodResolver.ByRuntime("SongInfoContainer", "_qCA", "Game.dll", GameUi);
+            IntPtr target = MethodResolver.ByRuntime("SongInfoContainer", "_ecA", "Game.dll", GameUi);
             if (!Attach(ref _hud, "SongInfoContainer._qCA", target, (HudFn)HudDetour)) return false;
             _hudTramp = _hud.Trampoline;
             return true;
@@ -156,7 +174,7 @@ namespace CustomSong
 
         private static bool InstallSmallCard()
         {
-            IntPtr target = MethodResolver.ByRuntime("SmallSongCard", "_tS", "Game.dll", SongSelect);
+            IntPtr target = MethodResolver.ByRuntime("SmallSongCard", "_as", "Game.dll", SongSelect);
             if (!Attach(ref _smallCard, "SmallSongCard._tS", target, (SmallCardFn)SmallCardDetour)) return false;
             _smallCardTramp = _smallCard.Trampoline;
             return true;
@@ -164,7 +182,7 @@ namespace CustomSong
 
         private static bool InstallResults()
         {
-            IntPtr target = MethodResolver.ByRuntime("ResultsJacketContainer", "_wm", "Game.dll", Scenes);
+            IntPtr target = MethodResolver.ByRuntime("ResultsJacketContainer", "_FK", "Game.dll", Scenes);
             if (!Attach(ref _results, "ResultsJacketContainer._wm", target, (ResultsFn)ResultsDetour)) return false;
             _resultsTramp = _results.Trampoline;
             return true;
@@ -172,7 +190,7 @@ namespace CustomSong
 
         private static bool InstallPackCard()
         {
-            IntPtr target = MethodResolver.ByRuntime("PackSongCardMember", "_pc", "Game.dll", Pack);
+            IntPtr target = MethodResolver.ByRuntime("PackSongCardMember", "_rC", "Game.dll", Pack);
             if (!Attach(ref _packCard, "PackSongCardMember._pc", target, (PackCardFn)PackCardDetour)) return false;
             _packCardTramp = _packCard.Trampoline;
             return true;
@@ -180,7 +198,7 @@ namespace CustomSong
 
         private static bool InstallPackSong()
         {
-            IntPtr target = MethodResolver.ByRuntime("PackSongCardMember", "_ef", "Game.dll", Pack);
+            IntPtr target = MethodResolver.ByRuntime("PackSongCardMember", "_RC", "Game.dll", Pack);
             if (!Attach(ref _packSong, "PackSongCardMember._ef", target, (PackSongFn)PackSongDetour)) return false;
             _packSongTramp = _packSong.Trampoline;
             return true;
@@ -188,7 +206,7 @@ namespace CustomSong
 
         private static bool InstallPackLevel()
         {
-            IntPtr target = MethodResolver.ByRuntime("PackSongCardMember", "_qc", "Game.dll", Pack);
+            IntPtr target = MethodResolver.ByRuntime("PackSongCardMember", "_SC", "Game.dll", Pack);
             if (!Attach(ref _packLevel, "PackSongCardMember._qc", target, (PackLevelFn)PackLevelDetour)) return false;
             _packLevelTramp = _packLevel.Trampoline;
             return true;
@@ -200,12 +218,39 @@ namespace CustomSong
             IntPtr target = module == IntPtr.Zero ? IntPtr.Zero : module + RvaTransition;
 
             if (!NativeEntry.IsPrologue(target))
-                target = MethodResolver.ByRuntime("SongTransitionLayer", "_GA", "Game.dll", null);
+                target = MethodResolver.ByRuntime("LayerCanvasSongTransitionLayer", "_zLA", "Game.dll",
+                                                  "ifapp.Game.UI.LayerCanvas");
+            bool normal = Attach(ref _transition, "SongTransitionLayer._GA", target, (TransitionFn)TransitionDetour);
+            if (normal) _transitionTramp = _transition.Trampoline;
 
-            if (!Attach(ref _transition, "SongTransitionLayer._GA", target, (TransitionFn)TransitionDetour))
+            IntPtr full = MethodResolver.ByRuntime("LayerCanvasSongTransitionLayer", "_ZLA", "Game.dll",
+                                                   "ifapp.Game.UI.LayerCanvas");
+            bool withEncounter = Attach(ref _transitionFull, "LayerCanvasSongTransitionLayer._ZLA", full,
+                                        (FullTransitionFn)TransitionFullDetour);
+            if (withEncounter) _transitionFullTramp = _transitionFull.Trampoline;
+            return normal || withEncounter;
+        }
+
+        private static bool InstallTransitionButton()
+        {
+            IntPtr module = GameAssembly.Base;
+            IntPtr target = module == IntPtr.Zero ? IntPtr.Zero : module + RvaTransitionButton;
+
+            if (!OpensTransitionButton(target))
+                target = MethodResolver.ByRuntime("SongTransitionDifficultyButton", "_vn", "Game.dll", Scenes);
+
+            if (!Attach(ref _transitionButton, "SongTransitionDifficultyButton._JO", target,
+                        (TransitionButtonFn)TransitionButtonDetour))
                 return false;
-            _transitionTramp = _transition.Trampoline;
+            _transitionButtonTramp = _transitionButton.Trampoline;
             return true;
+        }
+
+        private static bool OpensTransitionButton(IntPtr at)
+        {
+            if (at == IntPtr.Zero) return false;
+            byte* p = (byte*)at;
+            return p[0] == 0x4C && p[1] == 0x89 && p[2] == 0x4C && p[3] == 0x24 && p[4] == 0x20;
         }
 
         private static void CardDetour(IntPtr self, IntPtr current, IntPtr animation)
@@ -324,6 +369,7 @@ namespace CustomSong
 
         private static void TransitionDetour(IntPtr self, IntPtr songInfo, byte difficulty, IntPtr result, byte k)
         {
+            Credit.PrepareTransitionFonts(self, songInfo);
             _transitionTramp(self, songInfo, difficulty, result, k);
 
             try
@@ -335,6 +381,15 @@ namespace CustomSong
                 Guard("the transition", e);
             }
 
+            try
+            {
+                SongFont.ApplyTransitionFonts(self, songInfo, difficulty);
+            }
+            catch (Exception e)
+            {
+                Guard("the transition fonts", e);
+            }
+
             if (!_transitionSeen)
             {
                 _transitionSeen = true;
@@ -343,6 +398,73 @@ namespace CustomSong
             }
 
             Credit.FromTransition(self, songInfo, difficulty);
+
+            try
+            {
+                Hooks.ApplyTransitionJacket(self);
+            }
+            catch (Exception e)
+            {
+                Guard("transition jacket", e);
+            }
+        }
+
+        private static void TransitionFullDetour(IntPtr self, IntPtr vi, IntPtr songInfo, byte difficulty,
+                                                 IntPtr result, IntPtr encDetail, IntPtr encResult, byte k)
+        {
+            Credit.PrepareTransitionFonts(self, songInfo);
+            _transitionFullTramp(self, vi, songInfo, difficulty, result, encDetail, encResult, k);
+
+            try
+            {
+                LevelLabel.Transition(self, songInfo, difficulty, "transition");
+            }
+            catch (Exception e)
+            {
+                Guard("the transition", e);
+            }
+
+            try
+            {
+                SongFont.ApplyTransitionFonts(self, songInfo, difficulty);
+            }
+            catch (Exception e)
+            {
+                Guard("the transition fonts", e);
+            }
+
+            if (!_transitionSeen)
+            {
+                _transitionSeen = true;
+                ModLog.Load($"chart credit: the transition refresh is being watched " +
+                            $"(layer '{Memory.ClassName(self)}', with encounter)");
+            }
+
+            Credit.FromTransition(self, songInfo, difficulty);
+
+            try
+            {
+                Hooks.ApplyTransitionJacket(self);
+            }
+            catch (Exception e)
+            {
+                Guard("transition jacket", e);
+            }
+        }
+
+        private static void TransitionButtonDetour(IntPtr self, IntPtr receiver, IntPtr dataAccess,
+                                                   IntPtr songInfo, byte difficulty, byte selected)
+        {
+            _transitionButtonTramp(self, receiver, dataAccess, songInfo, difficulty, selected);
+
+            try
+            {
+                LevelLabel.TransitionButton(self, receiver, songInfo, difficulty);
+            }
+            catch (Exception e)
+            {
+                Guard("the story transition's difficulty button", e);
+            }
         }
 
         private static bool _transitionSeen;

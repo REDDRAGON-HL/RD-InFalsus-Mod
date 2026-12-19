@@ -464,7 +464,7 @@ namespace CustomSong
 
         private static IntPtr WiStatics()
         {
-            IntPtr klass = FieldResolver.ClassPointer("_wi");
+            IntPtr klass = FieldResolver.ClassPointer("_Zj");
             return klass == IntPtr.Zero ? IntPtr.Zero : FieldResolver.Statics(klass);
         }
 
@@ -1364,12 +1364,12 @@ namespace CustomSong
             _panelSource = Named(_panelSource, "UiSettingGameplayPanel", "damageNumbers");
             _panelAnchor = Named(_panelAnchor, "UiSettingGameplayPanel", "bossVfx");
             _panelScroll = Named(_panelScroll, "UiSettingGameplayPanel", "optionsScrollView");
-            _panelTooltip = Named(_panelTooltip, "UiSettingGameplayPanel", "_Zi");
+            _panelTooltip = Named(_panelTooltip, "UiSettingGameplayPanel", "_ErA");
             _barSelf = Named(_barSelf, "UiSettingsMultiselectorBar", "self");
             _barButtons = Named(_barButtons, "UiSettingsMultiselectorBar", "buttons");
             _barTitle = Named(_barTitle, "UiSettingsMultiselectorBar", "titleTexts");
-            _barIndex = Named(_barIndex, "UiSettingsMultiselectorBar", "_Kj");
-            _barValue = Named(_barValue, "UiSettingsMultiselectorBar", "_lj");
+            _barIndex = Named(_barIndex, "UiSettingsMultiselectorBar", "_PRA");
+            _barValue = Named(_barValue, "UiSettingsMultiselectorBar", "_qRA");
             _barSelected = Named(_barSelected, "UiSettingsMultiselectorBar", "selectedElements");
             _barTooltip = Named(_barTooltip, "UiSettingsMultiselectorBar", "tooltipHoverText");
             _c2dId = Named(_c2dId, "Constrained2D", "Id");
@@ -1383,25 +1383,25 @@ namespace CustomSong
             _textBuffer = Named(_textBuffer, "FastText", "charBuffer");
             _textSubmeshes = Named(_textSubmeshes, "FastText", "lastSubmeshCount");
             _textScale = Named(_textScale, "FastText", "calculatedC2DScale");
-            _reset = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void>)Pointer("Constrained2D", "Reset", 0x502110);
+            _reset = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void>)Pointer("Constrained2D", "Reset", 0x42D3B0);
             _wire = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr, void>)
-                Pointer("UiSettingsMultiselectorBar", "_yG", 0x6D63B0);
+                Pointer("UiSettingsMultiselectorBar", "_JFA", 0x5DA790);
             _select = (delegate* unmanaged[Cdecl]<IntPtr, int, IntPtr, void>)
-                Pointer("UiSettingsMultiselectorBar", "_xG", 0x6D6320);
+                Pointer("UiSettingsMultiselectorBar", "_IFA", 0x5DA700);
             _state = (delegate* unmanaged[Cdecl]<IntPtr, int, IntPtr, void>)
-                Pointer("UIButton", "_dSA", 0x5082D0);
-            _recompute = (delegate* unmanaged[Cdecl]<byte, IntPtr, void>)Pointer("_wi", "_ERA", 0x50F100);
-            _admit = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, ushort>)Pointer("_wi", "_bRA", 0x511690);
-            _touch = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void>)Pointer("Constrained2D", "_qQA", 0x503950);
+                Pointer("UIButton", "_WFb", 0x4336E0);
+            _recompute = (delegate* unmanaged[Cdecl]<byte, IntPtr, void>)Pointer("_Zj", "_tEb", 0x43B9E0);
+            _admit = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, ushort>)Pointer("_Zj", "_PEb", 0x438860);
+            _touch = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void>)Pointer("Constrained2D", "_eeb", 0x42E5F0);
             _enabled = NativeEntry("Behaviour", "get_enabled", 0);
             _setEnabled = NativeEntry("Behaviour", "set_enabled", 1);
 
             _showTooltip = (delegate* unmanaged[Cdecl]<IntPtr, int, float, IntPtr, void>)
-                Pointer("UiTextToolTip", "_mH", 0x6D8940);
+                Pointer("UiTextToolTip", "_sgA", 0x5DD100);
             _hideTooltip = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void>)
-                Pointer("UiTextToolTip", "_MH", 0x6D8740);
+                Pointer("UiTextToolTip", "_SgA", 0x5DCF00);
             _layoutTooltip = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void>)
-                Pointer("UiTextToolTip", "_LH", 0x6D3CB0);
+                Pointer("UiTextToolTip", "_RgA", 0x5DCBF0);
             IntPtr setText = CustomSong.Auto.AutoResults.StringSetter();
             if (setText != IntPtr.Zero)
                 _setText = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, byte, IntPtr, void>)setText;

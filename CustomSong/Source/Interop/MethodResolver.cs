@@ -328,8 +328,18 @@ namespace CustomSong
         {
             IntPtr klass = FieldResolver.ClassPointer(typeName);
             if (klass != IntPtr.Zero) return klass;
-            klass = Il2CppInterop.Runtime.IL2CPP.GetIl2CppClass(image, namespaze, typeName);
-            if (klass != IntPtr.Zero) return klass;
+
+            try
+            {
+                klass = Il2CppInterop.Runtime.IL2CPP.GetIl2CppClass(image, namespaze, typeName);
+                if (klass != IntPtr.Zero) return klass;
+            }
+            catch (Exception e)
+            {
+                ModLog.Warn($"{typeName} could not be looked up: " + ModLog.Describe(e));
+                return IntPtr.Zero;
+            }
+
             ModLog.Warn($"{typeName} could not be found, by generated store or by image '{image}'");
             return IntPtr.Zero;
         }

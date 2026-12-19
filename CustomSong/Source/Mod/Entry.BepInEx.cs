@@ -30,7 +30,6 @@ namespace CustomSong
 
         private void OnGUI()
         {
-            AutoOverlay.Draw();
             OverlayText.Draw();
         }
     }

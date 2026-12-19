@@ -20,28 +20,28 @@ namespace CustomSong
         {
             try
             {
-                IntPtr klass = FieldResolver.ClassPointer("_BG");
+                IntPtr klass = FieldResolver.ClassPointer("_FH");
                 if (klass == IntPtr.Zero)
                 {
-                    ModLog.Warn("_BG could not be found by name; custom audio will not work");
+                    ModLog.Warn("_FH could not be found by name; custom audio will not work");
                     return false;
                 }
 
                 IntPtr statics = FieldResolver.Statics(klass);
                 if (statics == IntPtr.Zero)
                 {
-                    ModLog.Warn("_BG has no statics block; custom audio will not work");
+                    ModLog.Warn("_FH has no statics block; custom audio will not work");
                     return false;
                 }
 
                 if (!_fieldsAsked)
                 {
                     _fieldsAsked = true;
-                    FieldFiles = FieldResolver.Field("_BG", "_TxA");
-                    FieldLengths = FieldResolver.Field("_BG", "_uxA");
-                    FieldFlags = FieldResolver.Field("_BG", "_UxA");
-                    FieldChunks = FieldResolver.Field("_BG", "_vxA");
-                    SingletonField = FieldResolver.Field("_BG", "_RxA");
+                    FieldFiles = FieldResolver.Field("_FH", "_Ghb");
+                    FieldLengths = FieldResolver.Field("_FH", "_hhb");
+                    FieldFlags = FieldResolver.Field("_FH", "_Hhb");
+                    FieldChunks = FieldResolver.Field("_FH", "_ihb");
+                    SingletonField = FieldResolver.Field("_FH", "_Ehb");
 
                     _fieldsMissing = FieldFiles < 0 || FieldLengths < 0 || FieldFlags < 0 ||
                                      FieldChunks < 0 || SingletonField < 0;

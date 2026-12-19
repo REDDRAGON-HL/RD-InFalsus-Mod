@@ -12,7 +12,7 @@ namespace CustomSong
             internal const int ListSize = 0x18;
             internal const int DictCount = 0x20;
             internal const int HashSetCount = 0x20;
-            internal const int ClassStatics = 0xB8;
+            internal const int ClassStatics = 0x98;
             internal const int ObjectHeader = 0x10;
             internal const int BoxedData = 0x10;
             internal const int SpanSize = 0x10;
@@ -76,6 +76,8 @@ namespace CustomSong
             internal static int ArtistReading = Unresolved;
             internal static int RewardStyle = Unresolved;
             internal static int Copyright = Unresolved;
+            internal static int IsDiveRecord = Unresolved;
+            internal static int DiveRecordIndex = Unresolved;
         }
 
         internal static class Chart
@@ -108,8 +110,8 @@ namespace CustomSong
             if (_resolved) return true;
             bool ok = true;
             ok &= (SongData.AllSongs = FieldResolver.Field("SongData", "allSongInfo")) >= 0;
-            ok &= (SongData.NameIndex = FieldResolver.Field("SongData", "_Efb")) >= 0;
-            ok &= (SongData.Availability = FieldResolver.Field("SongData", "_Ffb")) >= 0;
+            ok &= (SongData.NameIndex = FieldResolver.Field("SongData", "_Ipb")) >= 0;
+            ok &= (SongData.Availability = FieldResolver.Field("SongData", "_Jpb")) >= 0;
             ok &= (PackData.Packs = FieldResolver.Field("PackData", "PackInfo")) >= 0;
             ok &= (Song.Id = FieldResolver.Field("SongInfo", "Id")) >= 0;
             ok &= (Song.BaseName = FieldResolver.Field("SongInfo", "BaseName")) >= 0;
@@ -120,6 +122,8 @@ namespace CustomSong
             ok &= (Song.ArtistReading = FieldResolver.Field("SongInfo", "ArtistReadingOverride")) >= 0;
             ok &= (Song.RewardStyle = FieldResolver.Field("SongInfo", "RewardStyle")) >= 0;
             Song.Copyright = FieldResolver.Field("SongInfo", "Copyright");
+            Song.IsDiveRecord = FieldResolver.Lookup("SongInfo", "IsDiveRecord");
+            Song.DiveRecordIndex = FieldResolver.Lookup("SongInfo", "DiveRecordIndex");
             if (Song.Copyright < 0)
             {
                     ModLog.WarnRelease("the song card's copyright line could not be found in this build; " +
@@ -129,7 +133,7 @@ namespace CustomSong
             ok &= (Chart.Id = FieldResolver.Field("SongChartInfo", "Id")) >= 0;
             ok &= (Chart.Available = FieldResolver.Field("SongChartInfo", "Available")) >= 0;
             ok &= (Chart.Difficulty = FieldResolver.Field("SongChartInfo", "Difficulty")) >= 0;
-            ok &= (Chart.Designer = FieldResolver.Field("SongChartInfo", "DisplayChartDesigner")) >= 0;
+            ok &= (Chart.Designer = FieldResolver.Field("SongChartInfo", "DisplayChartDesigners")) >= 0;
             ok &= (Chart.JacketDesigner = FieldResolver.Field("SongChartInfo", "DisplayJacketDesigner")) >= 0;
             ok &= (Chart.Rating = FieldResolver.Field("SongChartInfo", "Rating")) >= 0;
             ok &= (Chart.Section = FieldResolver.Field("SongChartInfo", "LevelSectionIndicator")) >= 0;

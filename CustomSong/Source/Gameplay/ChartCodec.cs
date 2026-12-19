@@ -14,11 +14,11 @@ namespace CustomSong
 
         internal static bool Resolve()
         {
-            IntPtr p = MethodResolver.ByName("_S", "_Gab");
+            IntPtr p = MethodResolver.ByName("_x", "_xA");
             if (p == IntPtr.Zero) return false;
             _gab = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr>)p;
 
-            IntPtr hab = MethodResolver.ByName("_S", "_hab");
+            IntPtr hab = MethodResolver.ByName("_x", "_XA");
             if (hab == IntPtr.Zero) return false;
             _hab = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr>)hab;
             return true;
@@ -235,11 +235,11 @@ namespace CustomSong
         {
             if (_offsetsResolved) return true;
             if (_noteFieldsMissing) return false;
-            if (FieldResolver.ClassPointer("_fA") == IntPtr.Zero) return false;
-            Offsets.Note.Side = FieldResolver.Field("_fA", "_Ae");
-            Offsets.Note.Type = FieldResolver.Field("_fA", "_be");
-            Offsets.Note.StartMs = FieldResolver.Field("_fA", "_Be");
-            Offsets.Note.EndMs = FieldResolver.Field("_fA", "_ce");
+            if (FieldResolver.ClassPointer("_cA") == IntPtr.Zero) return false;
+            Offsets.Note.Side = FieldResolver.Field("_cA", "_nD");
+            Offsets.Note.Type = FieldResolver.Field("_cA", "_ND");
+            Offsets.Note.StartMs = FieldResolver.Field("_cA", "_oD");
+            Offsets.Note.EndMs = FieldResolver.Field("_cA", "_OD");
 
             if (Offsets.Note.Side < 0 || Offsets.Note.Type < 0 ||
                 Offsets.Note.StartMs < 0 || Offsets.Note.EndMs < 0)

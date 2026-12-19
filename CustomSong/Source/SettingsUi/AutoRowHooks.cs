@@ -6,8 +6,8 @@ namespace CustomSong
 {
     internal static unsafe class AutoRowHooks
     {
-        private const int RvaPressed = 0x6D4A40;
-        private const int RvaHovered = 0x6D1B70;
+        private const int RvaPressed = 0x5E1520;
+        private const int RvaHovered = 0x5DAA60;
         private const int ClosureIndex = 0x10;
         private const int ClosureRow = 0x18;
 
@@ -27,12 +27,12 @@ namespace CustomSong
         {
             if (_asked) return;
             _asked = true;
-            IntPtr target = MethodResolver.ByName("_Jb", "_Ah");
+            IntPtr target = MethodResolver.ByName("_af", "_mFA");
             if (target == IntPtr.Zero)
-                target = MethodResolver.ByRuntime("_Jb", "_Ah", "Game.dll", "ifapp.Game.UI.Settings");
+                target = MethodResolver.ByRuntime("_af", "_mFA", "Game.dll", "ifapp.Game.UI.Settings");
             if (target == IntPtr.Zero && GameAssembly.Base != IntPtr.Zero)
                 target = GameAssembly.Base + RvaPressed;
-            IntPtr hover = MethodResolver.ByName("UiSettingsMultiselectorBar", "_ah");
+            IntPtr hover = MethodResolver.ByName("UiSettingsMultiselectorBar", "_LFA");
             if (hover == IntPtr.Zero && GameAssembly.Base != IntPtr.Zero)
                 hover = GameAssembly.Base + RvaHovered;
 

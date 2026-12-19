@@ -8,7 +8,15 @@ namespace CustomSong
     {
         internal static bool On;
         private static IntPtr _panel;
+        internal static bool PanelKnown => Memory.LooksLikeObject(_panel);
         private static bool _openLogged;
+        private static bool _layerOpen;
+
+        internal static void NoteLayerOpen(bool open)
+        {
+            if (_layerOpen == open) return;
+            _layerOpen = open;
+        }
 
         internal static void Attach(IntPtr panel)
         {
@@ -19,6 +27,7 @@ namespace CustomSong
         {
             get
             {
+                if (_layerOpen) return true;
                 if (!Memory.LooksLikeObject(_panel)) return false;
 
                 try

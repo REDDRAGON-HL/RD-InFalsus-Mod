@@ -13,7 +13,26 @@ namespace CustomSong
         private const int ButtonDifficulty = 0x28;
         private const int HudLevels = 0x68;
         private const int HudTitle = 0x30;
-        private const int TransitionLevels = 0x90;
+
+        private static int TransitionLevels
+        {
+            get
+            {
+                int outer = FieldResolver.Lookup("LayerCanvasSongTransitionLayer", "difficultyElements");
+                int inner = FieldResolver.Lookup("DifficultyElements", "LevelTextValue");
+                return outer >= 0 && inner >= 0 ? outer + inner : 0x90;
+            }
+        }
+
+        private static int TransitionButtonLevels
+        {
+            get
+            {
+                int at = FieldResolver.Lookup("SongTransitionDifficultyButton", "ratingText");
+                return at >= 0 ? at : 0x58;
+            }
+        }
+
         private const int SmallCardLevel = 0x98;
         private const int SmallCardTitle = 0x50;
         private const int ResultsNode = 0x58;
@@ -25,8 +44,8 @@ namespace CustomSong
         private static bool ResolveViewModel()
         {
             if (_viewModelResolved) return true;
-            _viewModelSong = FieldResolver.Field("_SH", "_WEb");
-            _viewModelDifficulty = FieldResolver.Field("_SH", "_xEb");
+            _viewModelSong = FieldResolver.Field("_vI", "_Apb");
+            _viewModelDifficulty = FieldResolver.Field("_vI", "_bpb");
 
             if (_viewModelSong < 0 || _viewModelDifficulty < 0)
             {
@@ -48,6 +67,7 @@ namespace CustomSong
         private static readonly List<IntPtr> Donors = new List<IntPtr>();
         private static readonly Dictionary<IntPtr, int> DonorLocalization = new Dictionary<IntPtr, int>();
         private static int _diagnosed;
+        private static int _saidCardFamilies;
         private static int _errors;
         private static string _said;
 
@@ -66,8 +86,8 @@ namespace CustomSong
             3 => "FBD",
             _ => "?",
         };
-        private const int SelectedId = 0x19C;
-        private const int SelectedDifficulty = 0x19E;
+        private static int SelectedId => FieldResolver.Lookup("SongSelectScene", "_Hq");
+        private static int SelectedDifficulty => FieldResolver.Lookup("SongSelectScene", "_iq");
 
         internal static void CurrentSelection(out string baseName, out byte difficulty)
         {
@@ -108,6 +128,13 @@ namespace CustomSong
             string id = Memory.Text(Memory.Ptr(current + _viewModelSong + Offsets.Song.BaseName), 128);
             int index = IndexOf(Memory.U8(current + _viewModelDifficulty));
             string label = LabelOf(id, index, out int rating);
+            SongFont.TextsOf(id, index, out string titleWord, out string artistWord);
+            IntPtr packTitle = FirstText(Memory.Ptr(card + PackCardNames), true);
+            int packArtistAt = FieldResolver.Lookup("PackSongCardMember", "artistNameTexts");
+            if (packArtistAt < 0) packArtistAt = 0x88;
+            IntPtr packArtist = FirstText(Memory.Ptr(card + packArtistAt), true);
+            if (Memory.LooksLikeObject(packTitle)) SongFont.FitFastText(packTitle, titleWord);
+            if (Memory.LooksLikeObject(packArtist)) SongFont.FitFastText(packArtist, artistWord);
             IntPtr node = Memory.Ptr(card + PackCardRating);
             if (!Memory.LooksLikeObject(node)) return;
             IntPtr text = Memory.Ptr(node + WidgetText.ConstrainedText);
@@ -149,6 +176,30 @@ namespace CustomSong
             int index = IndexOf(Memory.U8(current + _viewModelDifficulty));
             string label = LabelOf(id, index, out int rating);
             IntPtr numbers = Memory.Ptr(card + CardLevels);
+            IntPtr titleText = FirstText(Memory.Ptr(card + CardTitles));
+            IntPtr artText = FirstText(Memory.Ptr(card + CardArtists));
+            SongFont.TextsOf(id, index, out string titleWord, out string artistWord);
+            if (Memory.LooksLikeObject(titleText)) SongFont.FitFastText(titleText, titleWord);
+            if (Memory.LooksLikeObject(artText)) SongFont.FitFastText(artText, artistWord);
+
+            if (_saidCardFamilies < 6)
+            {
+                _saidCardFamilies++;
+                if (Memory.LooksLikeObject(titleText))
+                {
+                    SongFont.LogFamily(Memory.Ptr(titleText + TextFont), "card title");
+                }
+                if (Memory.LooksLikeObject(artText))
+                {
+                    SongFont.LogFamily(Memory.Ptr(artText + TextFont), "card artist");
+                }
+                IntPtr levelText = FirstText(numbers, true);
+                if (Memory.LooksLikeObject(levelText))
+                {
+                    SongFont.LogFamily(Memory.Ptr(levelText + TextFont), "card level");
+                }
+            }
+
             NoteLevelFamily(FirstText(numbers, true));
             LearnDonors(card);
 
@@ -187,6 +238,9 @@ namespace CustomSong
             string id = Memory.Text(Memory.Ptr(songInfo + Offsets.Song.BaseName), 128);
             int index = IndexOf(difficulty);
             string label = LabelOf(id, index, out int rating);
+            SongFont.TextsOf(id, index, out string titleWord, out string artistWord);
+            IntPtr hudTitle = Memory.Ptr(hud + HudTitle);
+            if (Memory.LooksLikeObject(hudTitle)) SongFont.FitFastText(hudTitle, titleWord);
             IntPtr texts = Memory.Ptr(hud + HudLevels);
             NoteLevelFamily(FirstText(texts));
 
@@ -200,13 +254,55 @@ namespace CustomSong
             if (WidgetText.WriteTexts(texts, label) > 0) Say("in-game hud", id, index, label);
         }
 
+        private static bool _saidTransitionOffsets;
+
         internal static void Transition(IntPtr layer, IntPtr songInfo, byte difficulty, string place)
         {
             if (!Memory.LooksLikeObject(layer) || !Memory.LooksLikeObject(songInfo)) return;
+
+            if (!_saidTransitionOffsets)
+            {
+                _saidTransitionOffsets = true;
+            }
+
             string id = Memory.Text(Memory.Ptr(songInfo + Offsets.Song.BaseName), 128);
             int index = IndexOf(difficulty);
             string label = LabelOf(id, index, out int rating);
             IntPtr numbers = Memory.Ptr(layer + TransitionLevels);
+            string nodeClass = Memory.ClassName(numbers);
+            if (nodeClass != null && nodeClass.IndexOf("TextNode", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                if (label == null)
+                {
+                    if (_layerLevelNode == numbers && _layerLevelLabel != null)
+                    {
+                        _layerLevelNode = IntPtr.Zero;
+                        _layerLevelLabel = null;
+                        if (rating > 0)
+                        {
+                            string digits = rating.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                            LayerText.Set(numbers, digits);
+                            SongFont.EnsureNodeFont(numbers, digits);
+                        }
+                    }
+                    return;
+                }
+
+                int familyAt = FieldResolver.Lookup("LayerCanvasSongTransitionLayer", "defaultSongFontFamily");
+                if (familyAt < 0) familyAt = 0x288;
+                IntPtr family = Memory.Ptr(layer + familyAt);
+                if (Memory.LooksLikeObject(family)) LayerText.SetFont(numbers, family);
+
+                if (LayerText.Set(numbers, label))
+                {
+                    SongFont.EnsureNodeFont(numbers, label);
+                    _layerLevelNode = numbers;
+                    _layerLevelLabel = label;
+                    Say(place, id, index, label);
+                }
+                return;
+            }
+
             NoteLevelFamily(FirstText(numbers, true));
 
             if (label == null)
@@ -218,6 +314,55 @@ namespace CustomSong
             if (WidgetText.WriteConstrained(numbers, label) > 0) Say(place, id, index, label);
         }
 
+        private static IntPtr _layerLevelNode;
+        private static string _layerLevelLabel;
+
+        internal static void TransitionButton(IntPtr button, IntPtr page, IntPtr songInfo, byte difficulty)
+        {
+            if (!Memory.LooksLikeObject(button) || !Memory.LooksLikeObject(songInfo)) return;
+            string id = Memory.Text(Memory.Ptr(songInfo + Offsets.Song.BaseName), 128);
+            int index = IndexOf(difficulty);
+            string label = LabelOf(id, index, out int rating);
+            IntPtr numbers = Memory.Ptr(button + TransitionButtonLevels);
+            NoteLevelFamily(FirstText(numbers, true));
+
+            if (label == null)
+            {
+                WidgetText.RestoreConstrained(numbers, rating);
+                return;
+            }
+
+            LearnPageDonors(page);
+
+            if (WidgetText.WriteConstrained(numbers, label) > 0)
+                Say("story difficulty button", id, index, label);
+        }
+
+        private static int PageTitle
+        {
+            get
+            {
+                int at = FieldResolver.Lookup("StorySongTransitionScene", "songTitle");
+                return at >= 0 ? at : 0x78;
+            }
+        }
+
+        private static int PageArtist
+        {
+            get
+            {
+                int at = FieldResolver.Lookup("StorySongTransitionScene", "artistText");
+                return at >= 0 ? at : 0x90;
+            }
+        }
+
+        private static void LearnPageDonors(IntPtr page)
+        {
+            if (!Memory.LooksLikeObject(page)) return;
+            ConsiderDonor(FirstText(Memory.Ptr(page + PageTitle), true));
+            ConsiderDonor(FirstText(Memory.Ptr(page + PageArtist), true));
+        }
+
         internal static void SmallCard(IntPtr card, IntPtr current)
         {
             if (!Memory.LooksLikeObject(card) || !Memory.LooksLikeObject(current)) return;
@@ -225,6 +370,13 @@ namespace CustomSong
             string id = Memory.Text(Memory.Ptr(current + _viewModelSong + Offsets.Song.BaseName), 128);
             int index = IndexOf(Memory.U8(current + _viewModelDifficulty));
             string label = LabelOf(id, index, out int rating);
+            SongFont.TextsOf(id, index, out string titleWord, out string artistWord);
+            int smallArtistAt = FieldResolver.Lookup("SmallSongCard", "artistName");
+            if (smallArtistAt < 0) smallArtistAt = 0x70;
+            IntPtr titleText = Memory.Ptr(card + SmallCardTitle);
+            IntPtr artistText = Memory.Ptr(card + smallArtistAt);
+            if (Memory.LooksLikeObject(titleText)) SongFont.FitFastText(titleText, titleWord);
+            if (Memory.LooksLikeObject(artistText)) SongFont.FitFastText(artistText, artistWord);
             IntPtr node = Memory.Ptr(card + SmallCardLevel);
             if (!Memory.LooksLikeObject(node)) return;
             IntPtr text = Memory.Ptr(node + WidgetText.ConstrainedText);
@@ -278,6 +430,31 @@ namespace CustomSong
 
             written += WidgetText.WriteTexts(texts, label);
             if (written > 0) Say("results", id, index, label);
+        }
+
+        internal static void FitResults(IntPtr scene, ushort songId, byte difficulty)
+        {
+            if (!Memory.LooksLikeObject(scene)) return;
+            if (!SongCatalog.ById.TryGetValue(songId, out ChartInfo info)) return;
+            int index = IndexOf(difficulty);
+            if (index < 0) return;
+            SongFont.TextsOf(info.BaseName, index, out string titleWord, out string artistWord);
+            int topAt = FieldResolver.Lookup("ResultsScene", "resultsTopBannerContainer");
+            if (topAt < 0) topAt = 0x150;
+            IntPtr top = Memory.Ptr(scene + topAt);
+            if (!Memory.LooksLikeObject(top)) return;
+            int titleAt = FieldResolver.Lookup("ResultsTopBannerContainer", "songTitle");
+            if (titleAt < 0) titleAt = 0x38;
+            int artistAt = FieldResolver.Lookup("ResultsTopBannerContainer", "artistTitle");
+            if (artistAt < 0) artistAt = 0x40;
+            IntPtr titleNode = Memory.Ptr(top + titleAt);
+            IntPtr artistNode = Memory.Ptr(top + artistAt);
+            IntPtr titleText = Memory.LooksLikeObject(titleNode)
+                ? Memory.Ptr(titleNode + WidgetText.ConstrainedText) : IntPtr.Zero;
+            IntPtr artistText = Memory.LooksLikeObject(artistNode)
+                ? Memory.Ptr(artistNode + WidgetText.ConstrainedText) : IntPtr.Zero;
+            if (Memory.LooksLikeObject(titleText)) SongFont.FitFastText(titleText, titleWord);
+            if (Memory.LooksLikeObject(artistText)) SongFont.FitFastText(artistText, artistWord);
         }
 
         private static void LearnDonors(IntPtr card)
@@ -374,10 +551,11 @@ namespace CustomSong
                     return;
                 }
 
-                if (Memory.Ptr(fastText + TextFont) == donor) return;
+                IntPtr face = SongFont.LabelFamily(donor, label);
+                if (Memory.Ptr(fastText + TextFont) == face) return;
                 if (Borrowed.ContainsKey(fastText)) return;
                 Borrowed[fastText] = (Memory.Ptr(fastText + TextFont), Memory.I32(fastText + TextLocalization));
-                Memory.WritePtr(fastText + TextFont, donor);
+                Memory.WritePtr(fastText + TextFont, face);
                 if (DonorLocalization.TryGetValue(donor, out int localization))
                     Memory.WriteI32(fastText + TextLocalization, localization);
             }

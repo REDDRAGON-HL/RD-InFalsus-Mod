@@ -9,12 +9,12 @@ namespace CustomSong
 
     internal static class TrackDisplay
     {
-        private const int TrackMasterScene = 0xD8;
-        private const int TrackNotesContainer = 0x1F0;
-        private const int TrackRuntimeRenderers = 0x248;
-        private const int TrackSkyCursor = 0x170;
-        private const int TrackSkyGhostCursor = 0x1A0;
-        private const int TrackCursorExtras = 0x1A8;
+        private const int TrackMasterScene = 0x100;
+        private const int TrackNotesContainer = 0x218;
+        private const int TrackRuntimeRenderers = 0x270;
+        private const int TrackSkyCursor = 0x198;
+        private const int TrackSkyGhostCursor = 0x1C8;
+        private const int TrackCursorExtras = 0x1D0;
         private static readonly string[] TintProperties = { "_BaseColor", "_Color", "_EmissionColor" };
 
         private sealed class Tinted
@@ -152,7 +152,7 @@ namespace CustomSong
 
                 if (_renderers.Count == 0)
                 {
-                    AddArray(Memory.Ptr(track + 0x808));
+                    AddArray(Memory.Ptr(track + 0x850));
                 }
             }
             catch (Exception e)

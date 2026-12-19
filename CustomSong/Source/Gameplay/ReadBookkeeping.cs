@@ -16,9 +16,9 @@ namespace CustomSong
         {
             if (_fieldsResolved) return true;
             if (_fieldsMissing) return false;
-            FieldDispatched = FieldResolver.Field("_hF", "_vSA");
-            FieldCancelled = FieldResolver.Field("_hF", "_VSA");
-            FieldState = FieldResolver.Field("_hF", "_tSA");
+            FieldDispatched = FieldResolver.Field("_HG", "_cCb");
+            FieldCancelled = FieldResolver.Field("_HG", "_CCb");
+            FieldState = FieldResolver.Field("_HG", "_aCb");
 
             if (FieldDispatched < 0 || FieldCancelled < 0 || FieldState < 0)
             {
@@ -82,7 +82,7 @@ namespace CustomSong
             {
                 if (_statics == IntPtr.Zero)
                 {
-                    IntPtr klass = FieldResolver.ClassPointer("_hF");
+                    IntPtr klass = FieldResolver.ClassPointer("_HG");
                     if (klass == IntPtr.Zero) return false;
                     _statics = FieldResolver.Statics(klass);
                     if (_statics == IntPtr.Zero) return false;

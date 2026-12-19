@@ -57,7 +57,7 @@ namespace CustomSong
 
         internal static bool Install()
         {
-            MethodInfo built = HarmonyHooks.Target("TutorialReplayContainer", "_vJ", "ifapp.Game.Scenes");
+            MethodInfo built = HarmonyHooks.Target("TutorialReplayContainer", "_SH", "ifapp.Game.Scenes");
             if (built == null)
             {
                 ModLog.Warn("clear score: the help menu was not found; the row cannot be added");
@@ -71,7 +71,7 @@ namespace CustomSong
 
         private static bool InstallAnswer()
         {
-            MethodInfo press = HarmonyHooks.Target("TutorialReplayContainer._LB", "_dk",
+            MethodInfo press = HarmonyHooks.Target("TutorialReplayContainer._vb", "_ci",
                                                    "ifapp.Game.Scenes");
             if (press == null)
             {
@@ -87,7 +87,7 @@ namespace CustomSong
 
         private static bool InstallConfirm()
         {
-            MethodInfo confirm = HarmonyHooks.Target("TutorialReplayContainer._LB", "_Dk",
+            MethodInfo confirm = HarmonyHooks.Target("TutorialReplayContainer._vb", "_Ci",
                                                      "ifapp.Game.Scenes");
             if (confirm == null)
             {
@@ -189,9 +189,9 @@ namespace CustomSong
             return IntPtr.Zero;
         }
 
-        private const int SongList = 0x188;
-        private const int SelectedId = 0x19C;
-        private const int SelectedDifficulty = 0x19E;
+        private static int SongList => FieldResolver.Lookup("SongSelectScene", "_gq");
+        private static int SelectedId => FieldResolver.Lookup("SongSelectScene", "_Hq");
+        private static int SelectedDifficulty => FieldResolver.Lookup("SongSelectScene", "_iq");
 
         private static void AfterPress(Il2CppObjectBase __instance)
         {

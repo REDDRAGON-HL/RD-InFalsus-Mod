@@ -72,11 +72,11 @@ namespace CustomSong.Auto
 
         internal static class Track
         {
-            internal static int SkyCursor = 0x170;
-            internal static int SkyCursorRenderer = 0x178;
-            internal static int SkyGhostCursor = 0x1A0;
-            internal static int CursorExtras = 0x1A8;
-            internal static int Engine = 0x830;
+            internal static int SkyCursor = 0x198;
+            internal static int SkyCursorRenderer = 0x1A0;
+            internal static int SkyGhostCursor = 0x1C8;
+            internal static int CursorExtras = 0x1D0;
+            internal static int Engine = 0x878;
         }
 
         internal static class NotePlayer
@@ -125,45 +125,45 @@ namespace CustomSong.Auto
 
         internal static void Resolve()
         {
-            Engine.CursorRaw = F("_VD", "_oEA", Engine.CursorRaw);
-            Engine.CursorClamped = F("_VD", "_tEA", Engine.CursorClamped);
-            Engine.ChartTime = F("_VD", "_WEA", Engine.ChartTime);
-            Engine.Input = F("_VD", "_pEA", Engine.Input);
-            SafeArea.SafeDuration = E("_VD", "_OEA", "_Ae", "_OfA", SafeArea.SafeDuration);
-            SafeArea.ForcedMiss = E("_VD", "_OEA", "_Ae", "_pfA", SafeArea.ForcedMiss);
-            SafeArea.GroupMark = E("_VD", "_OEA", "_Ae", "_rfA", SafeArea.GroupMark);
-            SafeArea.NoteMark = E("_VD", "_OEA", "_Ae", "_RfA", SafeArea.NoteMark);
-            SafeArea.InWindow = E("_VD", "_OEA", "_Ae", "_sfA", SafeArea.InWindow);
-            SafeArea.OnBar = E("_VD", "_OEA", "_Ae", "_SfA", SafeArea.OnBar);
-            SafeArea.StartOk = E("_VD", "_OEA", "_Ae", "_tfA", SafeArea.StartOk);
-            Note.Id = F("_fA", "_ZD", Note.Id);
-            Note.Side = F("_fA", "_Ae", Note.Side);
-            Note.Type = F("_fA", "_be", Note.Type);
-            Note.StartMs = F("_fA", "_Be", Note.StartMs);
-            Note.EndMs = F("_fA", "_ce", Note.EndMs);
-            Note.StartX = E("_fA", "_Ce", "_BA", "_LD", Note.StartX);
-            Note.EndX = E("_fA", "_de", "_BA", "_LD", Note.EndX);
-            Note.StartWidth = E("_fA", "_De", "_BA", "_LD", Note.StartWidth);
-            Note.EndWidth = E("_fA", "_ee", "_BA", "_LD", Note.EndWidth);
-            Note.DeltaMs = F("_fA", "_Ee", Note.DeltaMs);
-            Note.Flags = F("_fA", "_he", Note.Flags);
-            Note.LaneFirst = F("_fA", "_He", Note.LaneFirst);
-            Note.LaneLast = F("_fA", "_ie", Note.LaneLast);
+            Engine.CursorRaw = F("_lD", "_ReA", Engine.CursorRaw);
+            Engine.CursorClamped = F("_lD", "_WeA", Engine.CursorClamped);
+            Engine.ChartTime = F("_lD", "_AEA", Engine.ChartTime);
+            Engine.Input = F("_lD", "_SeA", Engine.Input);
+            SafeArea.SafeDuration = E("_lD", "_seA", "_qD", "_OfA", SafeArea.SafeDuration);
+            SafeArea.ForcedMiss = E("_lD", "_seA", "_qD", "_pfA", SafeArea.ForcedMiss);
+            SafeArea.GroupMark = E("_lD", "_seA", "_qD", "_rfA", SafeArea.GroupMark);
+            SafeArea.NoteMark = E("_lD", "_seA", "_qD", "_RfA", SafeArea.NoteMark);
+            SafeArea.InWindow = E("_lD", "_seA", "_qD", "_sfA", SafeArea.InWindow);
+            SafeArea.OnBar = E("_lD", "_seA", "_qD", "_SfA", SafeArea.OnBar);
+            SafeArea.StartOk = E("_lD", "_seA", "_qD", "_tfA", SafeArea.StartOk);
+            Note.Id = F("_cA", "_mD", Note.Id);
+            Note.Side = F("_cA", "_nD", Note.Side);
+            Note.Type = F("_cA", "_ND", Note.Type);
+            Note.StartMs = F("_cA", "_oD", Note.StartMs);
+            Note.EndMs = F("_cA", "_OD", Note.EndMs);
+            Note.StartX = E("_cA", "_pD", "_Y", "_LD", Note.StartX);
+            Note.EndX = E("_cA", "_PD", "_Y", "_LD", Note.EndX);
+            Note.StartWidth = E("_cA", "_qD", "_Y", "_LD", Note.StartWidth);
+            Note.EndWidth = E("_cA", "_QD", "_Y", "_LD", Note.EndWidth);
+            Note.DeltaMs = F("_cA", "_rD", Note.DeltaMs);
+            Note.Flags = F("_cA", "_TD", Note.Flags);
+            Note.LaneFirst = F("_cA", "_uD", Note.LaneFirst);
+            Note.LaneLast = F("_cA", "_UD", Note.LaneLast);
             Track.SkyCursor = F("Track", "skyCursor", Track.SkyCursor);
             Track.SkyCursorRenderer = F("Track", "skyCursorMeshRenderer", Track.SkyCursorRenderer);
             Track.SkyGhostCursor = F("Track", "skyGhostCursor", Track.SkyGhostCursor);
             Track.CursorExtras = F("Track", "cursorExtrasContainer", Track.CursorExtras);
-            Track.Engine = F("Track", "_YnA", Track.Engine);
-            NotePlayer.ChartObject = F("LogicalNotePlayer", "_ve", NotePlayer.ChartObject);
-            ChartObject.PlaneArrays = F("_T", "_vC", ChartObject.PlaneArrays);
-            ChartObject.Judgements = F("_T", "_XC", ChartObject.Judgements);
-            PlaneHolder.NoteArray = F("_hA", "_ye", PlaneHolder.NoteArray);
-            PlaneHolder.Count = F("_hA", "_ze", PlaneHolder.Count);
-            InputLane.PressEdge = F("_zD", "_lfA", InputLane.PressEdge);
-            InputLane.Held = F("_zD", "_LfA", InputLane.Held);
-            InputLane.Consumed = F("_zD", "_mfA", InputLane.Consumed);
-            InputLane.JudgeTime = F("_zD", "_MfA", InputLane.JudgeTime);
-            InputLane.LastInput = F("_zD", "_nfA", InputLane.LastInput);
+            Track.Engine = F("Track", "_dnA", Track.Engine);
+            NotePlayer.ChartObject = F("LogicalNotePlayer", "_He", NotePlayer.ChartObject);
+            ChartObject.PlaneArrays = F("_R", "_qC", ChartObject.PlaneArrays);
+            ChartObject.Judgements = F("_R", "_SC", ChartObject.Judgements);
+            PlaneHolder.NoteArray = F("_eA", "_Ke", PlaneHolder.NoteArray);
+            PlaneHolder.Count = F("_eA", "_Le", PlaneHolder.Count);
+            InputLane.PressEdge = F("_OD", "_pEA", InputLane.PressEdge);
+            InputLane.Held = F("_OD", "_PEA", InputLane.Held);
+            InputLane.Consumed = F("_OD", "_qEA", InputLane.Consumed);
+            InputLane.JudgeTime = F("_OD", "_QEA", InputLane.JudgeTime);
+            InputLane.LastInput = F("_OD", "_rEA", InputLane.LastInput);
         }
 
         private static int F(string type, string field, int fallback)

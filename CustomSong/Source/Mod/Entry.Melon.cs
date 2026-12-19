@@ -14,7 +14,6 @@ namespace CustomSong
 
         public override void OnGUI()
         {
-            AutoOverlay.Draw();
             OverlayText.Draw();
         }
 

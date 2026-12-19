@@ -40,25 +40,25 @@ namespace CustomSong
             if (_fieldsResolved) return true;
             if (_fieldsMissing) return false;
             PackDataAccess = FieldResolver.Field("PackVisualMemberLarge", "dataAccess");
-            ViewModelSong = FieldResolver.Field("_SH", "_WEb");
-            CardsField = FieldResolver.Field("PackVisualMemberLarge", "_Mf");
-            CardViewModel = FieldResolver.Field("PackSongCardMember", "_if");
-            ViewModelDifficulty = FieldResolver.Field("_SH", "_xEb");
+            ViewModelSong = FieldResolver.Field("_vI", "_Apb");
+            CardsField = FieldResolver.Field("PackVisualMemberLarge", "_mf");
+            CardViewModel = FieldResolver.Field("PackSongCardMember", "_gf");
+            ViewModelDifficulty = FieldResolver.Field("_vI", "_bpb");
             LargeAssetsField = FieldResolver.Field("PackVisualMemberLarge", "packSelectSceneAssets");
             SmallAssetsField = FieldResolver.Field("PackVisualMemberSmall", "packSelectSceneAssets");
             OutlineAssetsField = FieldResolver.Field("PackOutlineMember", "packSelectSceneAssets");
             DlcAssetsField = FieldResolver.Field("PackDLCVisualMemberSingle", "packSelectSceneAssets");
-            ModelPackInfo = FieldResolver.Field("_iH", "_RDb");
+            ModelPackInfo = FieldResolver.Field("_KI", "_tNb");
             PackInfoId = FieldResolver.Lookup("PackInfo", "Id");
-            ModelSongPack = FieldResolver.Field("_iH", "_hKb");
-            ModelSongPackOwned = FieldResolver.Field("_iH", "_HKb");
+            ModelSongPack = FieldResolver.Field("_KI", "_UNb");
+            ModelSongPackOwned = FieldResolver.Field("_KI", "_vNb");
             ScenarioLabelField = FieldResolver.Field("PackVisualMemberLarge", "scenarioTypeContainer");
             DlcLabelField = FieldResolver.Field("PackVisualMemberLarge", "DLCTypeContainer");
             OutlineVisualField = FieldResolver.Field("PackOutlineMember", "outlineVisual");
-            ModelField = FieldResolver.Lookup("PackVisualMemberLarge", "_Lf");
-            StripsField = FieldResolver.Lookup("PackVisualMemberLarge", "_Mf");
-            StripPageField = FieldResolver.Lookup("PackVisualMemberLarge", "_Nf");
-            ModelSongArray = FieldResolver.Lookup("_iH", "_sDb");
+            ModelField = FieldResolver.Lookup("PackVisualMemberLarge", "_lf");
+            StripsField = FieldResolver.Lookup("PackVisualMemberLarge", "_mf");
+            StripPageField = FieldResolver.Lookup("PackVisualMemberLarge", "_nf");
+            ModelSongArray = FieldResolver.Lookup("_KI", "_TNb");
 
             if (PackDataAccess < 0 || ViewModelSong < 0 || CardsField < 0 ||
                 CardViewModel < 0 || ViewModelDifficulty < 0 ||
@@ -110,7 +110,7 @@ namespace CustomSong
 
         private static bool InstallPackVisual()
         {
-            IntPtr info = MethodResolver.MethodInfoByRuntime("PackSongCardMember", "_pc", PackImage, PackNamespace);
+            IntPtr info = MethodResolver.MethodInfoByRuntime("PackSongCardMember", "_rC", PackImage, PackNamespace);
             if (info == IntPtr.Zero)
             {
                 ModLog.Warn("PackSongCardMember._pc could not be found; a difficulty change on the " +
@@ -123,7 +123,7 @@ namespace CustomSong
             }
 
             bool cards = InstallPackCards();
-            IntPtr target = MethodResolver.ByRuntime("PackVisualMemberLarge", "_vc", PackImage, PackNamespace);
+            IntPtr target = MethodResolver.ByRuntime("PackVisualMemberLarge", "_xC", PackImage, PackNamespace);
             if (target == IntPtr.Zero)
             {
                 ModLog.Warn("PackVisualMemberLarge._vc could not be found; the jackets on the pack " +
@@ -144,15 +144,15 @@ namespace CustomSong
 
         private static bool InstallPackCards()
         {
-            bool large = InstallCard("PackVisualMemberLarge", "_Ef",
+            bool large = InstallCard("PackVisualMemberLarge", "_UC",
                                      (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, int, void>)&LargeCardDetour,
                                      out _largeCard, out _largeCardTramp);
 
-            bool small = InstallCard("PackVisualMemberSmall", "_bC",
+            bool small = InstallCard("PackVisualMemberSmall", "_dd",
                                      (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, int, void>)&SmallCardDetour,
                                      out _smallCard, out _smallCardTramp);
 
-            bool outline = InstallCard("PackOutlineMember", "_xB",
+            bool outline = InstallCard("PackOutlineMember", "_zc",
                                        (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, IntPtr, int, void>)&OutlineDetour,
                                        out _outline, out _outlineTramp);
             bool button = InstallPackButton();
@@ -269,7 +269,7 @@ namespace CustomSong
             if (_getComponent == IntPtr.Zero)
             {
                 _getComponent = MethodResolver.MethodInfoByRuntime(
-                    "GameObject", "GetComponent", "UnityEngine.CoreModule.dll", "UnityEngine", 1);
+                    "GameObject", "GetComponentFastPath", "UnityEngine.CoreModule.dll", "UnityEngine", 1);
                 if (_getComponent == IntPtr.Zero) { SayComponent("GetComponent"); return IntPtr.Zero; }
             }
 
@@ -596,7 +596,7 @@ namespace CustomSong
 
         private static bool InstallPackButton()
         {
-            IntPtr target = MethodResolver.ByRuntime("PackSelectButtonContainer", "_Tn",
+            IntPtr target = MethodResolver.ByRuntime("PackSelectButtonContainer", "_yL",
                                                      PackImage, PackNamespace);
             if (target == IntPtr.Zero)
             {

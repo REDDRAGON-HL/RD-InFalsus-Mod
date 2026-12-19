@@ -42,7 +42,8 @@ namespace CustomSong
         private const string None = "-";
         private static string Caption() => Captions[PackText.Language()];
         private static string IllustratorCaption() => IllustratorCaptions[PackText.Language()];
-        private const float MirrorShift = 15f;
+        private const float MirrorShift = 10f;
+        private static bool _saidBlock;
         private static IntPtr _clone;
         private static IntPtr[] _texts;
         private static string _written;
@@ -73,17 +74,39 @@ namespace CustomSong
                     return;
                 }
 
-                if (Memory.ClassName(layer) != "SongTransitionLayer")
+                string layerClass = Memory.ClassName(layer);
+                if (layerClass != "SongTransitionLayer" && layerClass != "LayerCanvasSongTransitionLayer")
                 {
-                    Report($"the layer is '{Memory.ClassName(layer)}'");
+                    Report($"the layer is '{layerClass}'");
                     return;
                 }
 
-                IntPtr block = Memory.Ptr(layer + LayerIllustrator);
+                int slotIndex = SongCatalog.DifficultyIndexOf(difficulty);
+                if (slotIndex < 0)
+                {
+                    Report($"difficulty flag {difficulty} has no chart slot");
+                    return;
+                }
+
+                if (layerClass == "LayerCanvasSongTransitionLayer")
+                {
+                    NewTransition(layer, songInfo, slotIndex);
+                    return;
+                }
+
+                int illustrator = FieldResolver.Lookup("LayerCanvasSongTransitionLayer", "illustratorContainer");
+                if (illustrator < 0) illustrator = FieldResolver.Lookup("SongTransitionLayer", "illustratorContainer");
+                if (illustrator < 0) illustrator = LayerIllustrator;
+                IntPtr block = Memory.Ptr(layer + illustrator);
                 if (!Memory.LooksLikeObject(block))
                 {
-                    Report("the credit block is not at +0x2B0");
+                    Report($"the credit block is not at +0x{illustrator:X}");
                     return;
+                }
+
+                if (!_saidBlock)
+                {
+                    _saidBlock = true;
                 }
 
                 int index = SongCatalog.DifficultyIndexOf(difficulty);
@@ -119,6 +142,445 @@ namespace CustomSong
             {
                 Guard("the credit row", e);
             }
+        }
+
+        private static bool _newPending, _newBuilt;
+        private static IntPtr _newRoot, _newDonor;
+        private static IntPtr _newWantedLayer, _newBuiltLayer;
+        private static IntPtr _captionNode, _valueNode;
+        private static ushort _newWantedSong;
+        private static int _newWantedIndex = -1;
+        private static string _newWantedCaption, _newWantedAuthor;
+        private const int GroupPosition = 0x20;
+        private const int GroupOpacity = 0x48;
+        private const int NodePosition = 0x20;
+        private const int NodeScale = 0x28;
+        private const int TextAlignment1 = 0x82;
+
+        private static void NewTransition(IntPtr layer, IntPtr songInfo, int index)
+        {
+            ushort songId = Memory.U16(songInfo + Offsets.Song.Id);
+            string designer = Field(songInfo, index, ChartDesigner);
+            if (string.IsNullOrEmpty(designer))
+            {
+                IntPtr live = SongCatalog.LiveSongOf(songInfo);
+                IntPtr charts = Memory.Ptr(live + SongCharts);
+                int count = Memory.LooksLikeObject(charts)
+                    ? Memory.I32(charts + Offsets.Runtime.ArrayLength) : -1;
+                IntPtr value = IntPtr.Zero;
+                int items = -1;
+                if (count > index && index >= 0)
+                {
+                    int stride = Offsets.Chart.Size > 0 ? Offsets.Chart.Size : ChartStride;
+                    IntPtr element = charts + Offsets.Runtime.ArrayDataOffset + index * stride;
+                    value = Memory.Ptr(element + ChartDesigner);
+                    items = Memory.LooksLikeObject(value)
+                        ? Memory.I32(value + Offsets.Runtime.ArrayLength) : -2;
+                }
+                string baseName = Memory.Text(Memory.Ptr(live + Offsets.Song.BaseName), 64);
+                string raw = "";
+                if (items > 0 && items < 64)
+                {
+                    for (int i = 0; i < items && i < 5; i++)
+                    {
+                        string item = Memory.Text(Memory.Ptr(value + Offsets.Runtime.ArrayDataOffset +
+                                                             i * IntPtr.Size), 64);
+                        raw += $"[{item ?? "null"}]";
+                    }
+                }
+            }
+            string author = string.IsNullOrEmpty(designer) ? None : designer;
+            string caption = Caption();
+
+            if (_newWantedLayer == layer && _newWantedSong == songId &&
+                _newWantedIndex == index && _newWantedCaption == caption &&
+                _newWantedAuthor == author && (_newBuilt || _newPending))
+                return;
+            _newWantedLayer = layer;
+            _newWantedSong = songId;
+            _newWantedIndex = index;
+            _newWantedCaption = caption;
+            _newWantedAuthor = author;
+            _newPending = true;
+        }
+
+        private static void Drop()
+        {
+            if (_newRoot == IntPtr.Zero) return;
+            try
+            {
+                var go = new GameObject(_newRoot);
+                if (go != null)
+                {
+                    go.SetActive(false);
+                    UnityEngineCore::UnityEngine.Object.Destroy(go);
+                }
+            }
+            catch (Exception)
+            {
+            }
+            _newRoot = IntPtr.Zero;
+            _newDonor = IntPtr.Zero;
+            _captionNode = _valueNode = IntPtr.Zero;
+            _newBuiltLayer = IntPtr.Zero;
+            _newBuilt = false;
+        }
+
+        private static bool _saidFamilies;
+
+        internal static void PrepareTransitionFonts(IntPtr layer, IntPtr songInfo)
+        {
+            try
+            {
+                if (Memory.LooksLikeObject(layer)) SongFont.RestoreLayerFonts();
+            }
+            catch (Exception e)
+            {
+                Guard("the transition fonts", e);
+            }
+        }
+
+        internal static void NoteGameplayStart()
+        {
+        }
+
+        internal static void Tick()
+        {
+            try
+            {
+                if (_newPending)
+                {
+                    if (!Memory.LooksLikeObject(_newWantedLayer))
+                    {
+                        _newPending = false;
+                        return;
+                    }
+
+                    if (!_newBuilt || _newBuiltLayer != _newWantedLayer || !Alive(_newRoot))
+                    {
+                        Drop();
+                        if (!BuildRow()) return;
+                        _newBuilt = true;
+                        _newBuiltLayer = _newWantedLayer;
+                    }
+                    else
+                    {
+                        WriteTexts();
+                    }
+
+                    _newPending = false;
+                }
+            }
+            catch (Exception e)
+            {
+                Guard("the credit row", e);
+            }
+        }
+
+        private static void WriteTexts()
+        {
+            if (_captionNode != IntPtr.Zero)
+            {
+                LayerText.Set(_captionNode, _newWantedCaption);
+                SongFont.EnsureNodeFont(_captionNode, _newWantedCaption);
+            }
+            if (_valueNode != IntPtr.Zero)
+            {
+                LayerText.Set(_valueNode, _newWantedAuthor);
+                SongFont.EnsureNodeFont(_valueNode, _newWantedAuthor);
+            }
+        }
+
+        private static bool BuildRow()
+        {
+            int containerAt = FieldResolver.Lookup("LayerCanvasSongTransitionLayer", "illustratorContainer");
+            if (containerAt < 0) containerAt = 0x2C8;
+            int nameAt = FieldResolver.Lookup("LayerCanvasSongTransitionLayer", "illustratorName");
+            if (nameAt < 0) nameAt = 0x2D0;
+            IntPtr donor = Memory.Ptr(_newWantedLayer + containerAt);
+            IntPtr value = Memory.Ptr(_newWantedLayer + nameAt);
+            if (!Memory.LooksLikeObject(donor) || !Memory.LooksLikeObject(value)) return false;
+            GameObject donorGo, valueGo;
+            try
+            {
+                donorGo = new Component(donor).gameObject;
+                valueGo = new Component(value).gameObject;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+
+            if (donorGo == null || valueGo == null) return false;
+            Transform parent = donorGo.transform;
+            if (parent == null) return false;
+            int valueIndex = valueGo.transform.GetSiblingIndex();
+
+            UnityEngineCore::UnityEngine.Object spawned =
+                UnityEngineCore::UnityEngine.Object.Instantiate(donorGo, parent, false);
+            if (spawned == null) return false;
+            GameObject copy = new GameObject(spawned.Pointer);
+            copy.name = CloneName;
+            copy.SetActive(true);
+
+            bool parentOk = copy.transform.parent != null &&
+                            copy.transform.parent.Pointer == parent.Pointer;
+            if (!parentOk)
+            {
+                try
+                {
+                    copy.transform.SetParent(parent, false);
+                    parentOk = copy.transform.parent != null &&
+                               copy.transform.parent.Pointer == parent.Pointer;
+                }
+                catch (Exception)
+                {
+                }
+            }
+
+            IntPtr group = Component(copy.Pointer, "LayerGroup");
+            if (group == IntPtr.Zero)
+            {
+                try { UnityEngineCore::UnityEngine.Object.Destroy(copy); } catch (Exception) { }
+                return false;
+            }
+
+            _captionNode = _valueNode = IntPtr.Zero;
+            MirrorGroup(donor, group);
+            CopyChildren(copy.transform, valueIndex);
+            _newRoot = copy.Pointer;
+            _newDonor = donor;
+            string parentName = "";
+            try { parentName = parent.gameObject == null ? "" : parent.gameObject.name; } catch (Exception) { }
+            ReadVector(donor, "get_Position", out float dx, out float dy, GroupPosition);
+            ReadVector(group, "get_Position", out float cx, out float cy, GroupPosition);
+            IntPtr donorParent = IntPtr.Zero;
+            try { donorParent = parent.parent == null ? IntPtr.Zero : parent.parent.Pointer; } catch (Exception) { }
+            return true;
+        }
+
+        private static void MirrorGroup(IntPtr donorGroup, IntPtr cloneGroup)
+        {
+            if (ReadVector(donorGroup, "get_Position", out float x, out float y, GroupPosition))
+                PutVector(cloneGroup, "set_Position", -2f * x + MirrorShift, 0f);
+            PutSingle(cloneGroup, "set_Opacity", 1f);
+        }
+
+        private static void CopyChildren(Transform root, int valueIndex)
+        {
+            int count = root.childCount;
+            for (int i = 0; i < count; i++)
+            {
+                Transform child = root.GetChild(i);
+                if (child == null) continue;
+                GameObject childGo;
+                try
+                {
+                    childGo = child.gameObject;
+                }
+                catch (Exception)
+                {
+                    continue;
+                }
+                if (childGo == null) continue;
+                IntPtr text = Component(childGo.Pointer, "TextNode");
+                if (text != IntPtr.Zero)
+                {
+                    if (ReadVector(text, "get_Position", out float x, out float y, NodePosition))
+                        PutVector(text, "set_Position", -x, y);
+                    PutInt(text, "set_HorizontalAlignment", 0);
+                    if (i == valueIndex)
+                    {
+                        _valueNode = text;
+                        LayerText.Set(text, _newWantedAuthor);
+                        SongFont.EnsureNodeFont(text, _newWantedAuthor);
+                    }
+                    else
+                    {
+                        if (_captionNode == IntPtr.Zero) _captionNode = text;
+                        LayerText.Set(text, _newWantedCaption);
+                        SongFont.EnsureNodeFont(text, _newWantedCaption);
+                    }
+                }
+
+                IntPtr sprite = Component(childGo.Pointer, "SpriteNode");
+                if (sprite != IntPtr.Zero)
+                {
+                    if (ReadVector(sprite, "get_Position", out float x, out float y, NodePosition))
+                        PutVector(sprite, "set_Position", -x, y);
+                    if (ReadVector(sprite, "get_Scale", out float sx, out float sy, NodeScale))
+                        PutVector(sprite, "set_Scale", -sx, sy);
+                }
+            }
+        }
+
+        private static void Follow()
+        {
+            if (_newRoot == IntPtr.Zero || _newDonor == IntPtr.Zero) return;
+            try
+            {
+                IntPtr group = Component(_newRoot, "LayerGroup");
+                if (group == IntPtr.Zero) return;
+                if (ReadSingle(_newDonor, "get_Opacity", out float opacity, GroupOpacity))
+                    PutSingle(group, "set_Opacity", opacity);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        private static bool ReadVector(IntPtr node, string name, out float x, out float y, int fallback)
+        {
+            x = y = 0f;
+            try
+            {
+                IntPtr klass = Il2CppInterop.Runtime.IL2CPP.il2cpp_object_get_class(node);
+                IntPtr getter = klass == IntPtr.Zero
+                    ? IntPtr.Zero
+                    : Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(klass, name, 0);
+                if (getter != IntPtr.Zero)
+                {
+                    IntPtr raised = IntPtr.Zero;
+                    IntPtr boxed = Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(
+                        getter, node, null, ref raised);
+                    if (raised == IntPtr.Zero && Memory.LooksLikeObject(boxed))
+                    {
+                        x = Memory.F32(boxed + Offsets.Runtime.BoxedData);
+                        y = Memory.F32(boxed + Offsets.Runtime.BoxedData + 4);
+                        return true;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+
+            if (fallback <= 0) return false;
+            x = Memory.F32(node + fallback);
+            y = Memory.F32(node + fallback + 4);
+            return true;
+        }
+
+        private static bool ReadSingle(IntPtr node, string name, out float value, int fallback)
+        {
+            value = 0f;
+            try
+            {
+                IntPtr klass = Il2CppInterop.Runtime.IL2CPP.il2cpp_object_get_class(node);
+                IntPtr getter = klass == IntPtr.Zero
+                    ? IntPtr.Zero
+                    : Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(klass, name, 0);
+                if (getter != IntPtr.Zero)
+                {
+                    IntPtr raised = IntPtr.Zero;
+                    IntPtr boxed = Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(
+                        getter, node, null, ref raised);
+                    if (raised == IntPtr.Zero && Memory.LooksLikeObject(boxed))
+                    {
+                        value = Memory.F32(boxed + Offsets.Runtime.BoxedData);
+                        return true;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+
+            if (fallback <= 0) return false;
+            value = Memory.F32(node + fallback);
+            return true;
+        }
+
+        private static bool _saidPutError;
+
+        private static void PutVector(IntPtr node, string name, float x, float y)
+        {
+            try
+            {
+                IntPtr klass = Il2CppInterop.Runtime.IL2CPP.il2cpp_object_get_class(node);
+                IntPtr method = klass == IntPtr.Zero
+                    ? IntPtr.Zero
+                    : Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(klass, name, 1);
+                if (method == IntPtr.Zero)
+                {
+                    SayPutError(name);
+                    return;
+                }
+
+                float* value = stackalloc float[2];
+                value[0] = x;
+                value[1] = y;
+                IntPtr* args = stackalloc IntPtr[1];
+                args[0] = (IntPtr)value;
+                IntPtr raised = IntPtr.Zero;
+                Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(method, node, (void**)args, ref raised);
+                if (raised != IntPtr.Zero) SayPutError(name);
+            }
+            catch (Exception)
+            {
+                SayPutError(name);
+            }
+        }
+
+        private static void PutSingle(IntPtr node, string name, float value)
+        {
+            try
+            {
+                IntPtr klass = Il2CppInterop.Runtime.IL2CPP.il2cpp_object_get_class(node);
+                IntPtr method = klass == IntPtr.Zero
+                    ? IntPtr.Zero
+                    : Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(klass, name, 1);
+                if (method == IntPtr.Zero)
+                {
+                    SayPutError(name);
+                    return;
+                }
+
+                float local = value;
+                IntPtr* args = stackalloc IntPtr[1];
+                args[0] = (IntPtr)(&local);
+                IntPtr raised = IntPtr.Zero;
+                Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(method, node, (void**)args, ref raised);
+                if (raised != IntPtr.Zero) SayPutError(name);
+            }
+            catch (Exception)
+            {
+                SayPutError(name);
+            }
+        }
+
+        private static void PutInt(IntPtr node, string name, int value)
+        {
+            try
+            {
+                IntPtr klass = Il2CppInterop.Runtime.IL2CPP.il2cpp_object_get_class(node);
+                IntPtr method = klass == IntPtr.Zero
+                    ? IntPtr.Zero
+                    : Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(klass, name, 1);
+                if (method == IntPtr.Zero)
+                {
+                    SayPutError(name);
+                    return;
+                }
+
+                int local = value;
+                IntPtr* args = stackalloc IntPtr[1];
+                args[0] = (IntPtr)(&local);
+                IntPtr raised = IntPtr.Zero;
+                Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(method, node, (void**)args, ref raised);
+                if (raised != IntPtr.Zero) SayPutError(name);
+            }
+            catch (Exception)
+            {
+                SayPutError(name);
+            }
+        }
+
+        private static void SayPutError(string name)
+        {
+            if (_saidPutError) return;
+            _saidPutError = true;
+            ModLog.Warn($"chart credit: the {name} property could not be invoked");
         }
 
         private static string _reported;
@@ -420,13 +882,42 @@ namespace CustomSong
 
         private static string Field(IntPtr songInfo, int index, int offset)
         {
+            IntPtr live = SongCatalog.LiveSongOf(songInfo);
+            string value = FieldOf(live, index, offset);
+            if (!string.IsNullOrEmpty(value) || live == songInfo) return value;
+            return FieldOf(songInfo, index, offset);
+        }
+
+        private static string FieldOf(IntPtr songInfo, int index, int offset)
+        {
+            if (!Memory.LooksLikeObject(songInfo)) return null;
             IntPtr charts = Memory.Ptr(songInfo + SongCharts);
             if (!Memory.LooksLikeObject(charts)) return null;
             int count = Memory.I32(charts + Offsets.Runtime.ArrayLength);
             if (index < 0 || index >= count || count > 8) return null;
             int stride = Offsets.Chart.Size > 0 ? Offsets.Chart.Size : ChartStride;
             IntPtr element = charts + Offsets.Runtime.ArrayDataOffset + index * stride;
-            return Memory.Text(Memory.Ptr(element + offset), 128);
+            IntPtr value = Memory.Ptr(element + offset);
+            if (Memory.LooksLikeObject(value))
+            {
+                int items = Memory.I32(value + Offsets.Runtime.ArrayLength);
+                if (items > 0 && items < 64)
+                {
+                    string joined = null;
+                    for (int i = 0; i < items; i++)
+                    {
+                        string name = Memory.Text(Memory.Ptr(value + Offsets.Runtime.ArrayDataOffset +
+                                                            i * IntPtr.Size), 128);
+                        if (string.IsNullOrEmpty(name)) continue;
+                        name = name.Trim();
+                        if (string.IsNullOrEmpty(name)) continue;
+                        if (joined == null) joined = name;
+                        else if (!string.Equals(joined, name, StringComparison.Ordinal)) joined += " / " + name;
+                    }
+                    if (joined != null) return joined;
+                }
+            }
+            return Memory.Text(value, 128);
         }
 
         private static IntPtr Constrained(Transform node) =>

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -9,7 +9,7 @@ namespace CustomSong
 {
     internal static class CustomSongCore
     {
-        internal const string Version = "1.2.2";
+        internal const string Version = "1.2.3";
         private static List<ChartPack> _packs = new List<ChartPack>();
         private static bool _registered;
         private static bool _visualsWaitingLogged;
@@ -71,12 +71,16 @@ namespace CustomSong
             if (!_hooksInstalled) InstallHooks();
             VideoBackground.Follow();
             AutoSwitch.NoteOpen("frame");
+            AutoSwitchHook.Poll();
             AutoRow.Tick();
             LevelLabelHooks.Check();
+            Hooks.TickTransitionJacket();
+            Credit.Tick();
             Hooks.TickStripWindow();
             Auto.AutoResults.Poll();
             Replay.ReplayScreen.Poll();
             Anomaly.Tick();
+            LatencyCalibration.Poll();
 
             if (_registered) return;
             if (_packs.Count == 0) return;
@@ -122,6 +126,7 @@ namespace CustomSong
             PackText.Install();
             SceneControl.Install();
             AudioOffset.Install();
+            LatencyCalibration.Install();
         }
 
         private static bool _hooksInstalled;
@@ -300,6 +305,7 @@ namespace CustomSong
 
         internal static void Shutdown()
         {
+            LatencyCalibration.Uninstall();
             _watcher?.Dispose();
             _watcher = null;
             Hooks.Uninstall();

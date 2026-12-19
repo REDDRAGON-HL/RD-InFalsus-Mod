@@ -17,7 +17,7 @@ namespace CustomSong.Auto
 
     internal static unsafe class AutoResults
     {
-        private const int RvaContainerAwake = 0x71E0C0;
+        private const int RvaContainerAwake = 0x695EF0;
         private delegate void StartFn(IntPtr self);
         private delegate void TextFn(IntPtr self, IntPtr text, byte updateType);
         private static NativeHook<StartFn> _containerAwake;
@@ -242,13 +242,26 @@ namespace CustomSong.Auto
 
         internal static void Poll()
         {
+            if (_resultsFindFrames > 0)
+            {
+                _resultsFindFrames--;
+                IntPtr found = FindResultsScene();
+                if (found != IntPtr.Zero)
+                {
+                    _resultsFindFrames = 0;
+                    ReplayScreen.ResultsStarted(found);
+                }
+            }
+
             if (_decorated) return;
             if (_container == IntPtr.Zero) return;
             IntPtr container = _container;
             _container = IntPtr.Zero;
             RetireScene();
             IntPtr scene = SceneAbove(container);
+            if (scene == IntPtr.Zero) scene = FindResultsScene();
             ReplayScreen.ResultsStarted(scene);
+            if (scene == IntPtr.Zero) _resultsFindFrames = 180;
             if (!AutoMark.Ran && !ReplayCore.Ran) return;
 
             try
@@ -262,6 +275,71 @@ namespace CustomSong.Auto
                 ModLog.WarnRelease("autoplay: the results screen could not be marked: " + ModLog.Describe(e));
             }
         }
+
+        private static IntPtr FindResultsScene()
+        {
+            try
+            {
+                if (_resultsClass == IntPtr.Zero)
+                {
+                    _resultsClass = FieldResolver.ClassPointer("ResultsScene");
+                    if (_resultsClass == IntPtr.Zero) return IntPtr.Zero;
+
+                    _resultsType = Il2CppInterop.Runtime.IL2CPP.il2cpp_type_get_object(
+                        Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_type(_resultsClass));
+                    _resultsFind = MethodResolver.MethodInfoByRuntime(
+                        "Resources", "FindObjectsOfTypeAll", "UnityEngine.CoreModule.dll", "UnityEngine", 1);
+                    _resultsRetry = FieldResolver.Lookup("ResultsScene", "retryButton");
+                    if (_resultsRetry < 0) _resultsRetry = 0xB0;
+                }
+
+                if (_resultsType == IntPtr.Zero || _resultsFind == IntPtr.Zero) return IntPtr.Zero;
+                IntPtr* args = stackalloc IntPtr[1];
+                args[0] = _resultsType;
+                IntPtr raised = IntPtr.Zero;
+                IntPtr array = Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(
+                    _resultsFind, IntPtr.Zero, (void**)args, ref raised);
+                if (raised != IntPtr.Zero || !Memory.LooksLikeObject(array)) return IntPtr.Zero;
+                int count = Memory.I32(array + Offsets.Runtime.ArrayLength);
+                if (count <= 0 || count > 4096) return IntPtr.Zero;
+
+                for (int i = 0; i < count; i++)
+                {
+                    IntPtr page = Memory.Ptr(array + Offsets.Runtime.ArrayDataOffset + i * IntPtr.Size);
+                    if (!Memory.LooksLikeObject(page)) continue;
+                    if (Memory.ClassName(page) != "ResultsScene") continue;
+
+                    try
+                    {
+                        var component = new Component(page);
+                        if (component == null || component.gameObject == null) continue;
+                        if (!component.gameObject.activeInHierarchy) continue;
+                    }
+                    catch (Exception)
+                    {
+                        continue;
+                    }
+
+                    if (!Memory.LooksLikeObject(Memory.Ptr(page + _resultsRetry))) continue;
+                    return page;
+                }
+            }
+            catch (Exception e)
+            {
+                if (!_resultsFindWarned)
+                {
+                    _resultsFindWarned = true;
+                    ModLog.Warn("replay: the results screen could not be found by class: " + ModLog.Describe(e));
+                }
+            }
+
+            return IntPtr.Zero;
+        }
+
+        private static IntPtr _resultsClass, _resultsType, _resultsFind;
+        private static int _resultsRetry = -1;
+        private static bool _resultsFindWarned;
+        private static int _resultsFindFrames;
 
         private static IntPtr SceneAbove(IntPtr component)
         {
@@ -303,6 +381,7 @@ namespace CustomSong.Auto
         {
             _decorated = false;
             _container = IntPtr.Zero;
+            _resultsFindFrames = 0;
             AutoMark.Ran = false;
             ScoreStore.EncounterRan = false;
             BlockParticles(false);

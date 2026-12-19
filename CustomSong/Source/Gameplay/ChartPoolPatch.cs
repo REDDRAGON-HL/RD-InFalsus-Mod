@@ -53,6 +53,7 @@ namespace CustomSong
                     if (!Rewrite(start, anchor)) return false;
                     PatchPoints(anchor);
                     PatchJudgeTables(start, size);
+                    PatchLoaderTable(start, size);
                     return true;
                 }
             }
@@ -98,14 +99,6 @@ namespace CustomSong
                 return false;
             }
 
-            for (byte* at = anchor + 1; at < anchor + ForwardScan; at++)
-            {
-                if (!IsSizeMove(at)) continue;
-                if (*(int*)(at + 1) != 4096) continue;
-                seen.Add(((IntPtr)at, 4096));
-                break;
-            }
-
             int patched = 0;
             foreach (var entry in seen)
             {
@@ -124,6 +117,41 @@ namespace CustomSong
             }
 
             return patched == seen.Count;
+        }
+
+        private static void PatchLoaderTable(byte* start, uint size)
+        {
+            int patched = 0;
+            byte* end = start + size;
+
+            for (byte* at = start; at + 20 < end; at++)
+            {
+                if (*at != MovEdx || *(int*)(at + 1) != 4096) continue;
+                byte* call = at + 5;
+                if (call[0] != 0xE8) continue;
+                byte* after = call + 5;
+                if (after[0] != 0x33 || after[1] != 0xD2) continue;
+                if (after[2] != 0x48 || after[3] != 0x89 || after[5] != 0x10) continue;
+
+                if (!Swap((IntPtr)(at + 1), NoteRoom))
+                {
+                    ModLog.Error($"the note table at 0x{((IntPtr)at).ToInt64():X} could not be written");
+                    continue;
+                }
+
+                int now = *(int*)(at + 1);
+                if (now != NoteRoom)
+                {
+                    ModLog.Error($"note table at 0x{((IntPtr)at).ToInt64():X} reads back {now}, not {NoteRoom}");
+                    continue;
+                }
+
+                patched++;
+            }
+
+            if (patched != 1)
+                ModLog.Warn($"only {patched} of the chart loader's note table(s) were raised; " +
+                            "a chart with more than 4096 notes on one plane will stop judging");
         }
 
         private static void PatchJudgeTables(byte* start, uint size)
@@ -162,7 +190,9 @@ namespace CustomSong
         {
             for (byte* p = at + 5; p + 4 <= at + 0x18; p++)
             {
-                if (p[0] != 0x48 || p[1] != 0x89 || p[2] != reg || p[3] != displacement) continue;
+                if (p[0] != 0x48 || p[1] != 0x89) continue;
+                if ((p[2] & 0xC7) != 0x47) continue;
+                if (p[3] != displacement) continue;
                 return true;
             }
 

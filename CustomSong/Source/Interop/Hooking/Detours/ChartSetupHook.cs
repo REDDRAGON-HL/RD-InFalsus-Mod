@@ -19,7 +19,7 @@ namespace CustomSong
 
         private static bool InstallChartSetup()
         {
-            IntPtr target = MethodResolver.ByRuntime("LogicalNotePlayer", "_Ib",
+            IntPtr target = MethodResolver.ByRuntime("LogicalNotePlayer", "_Rb",
                                                      NotePlayerImage, NotePlayerNamespace);
             if (target == IntPtr.Zero)
             {

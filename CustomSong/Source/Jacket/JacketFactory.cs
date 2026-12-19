@@ -69,7 +69,58 @@ namespace CustomSong
 
         private static readonly Dictionary<string, IntPtr> Built =
             new Dictionary<string, IntPtr>(StringComparer.Ordinal);
-        internal static void Reset() => Built.Clear();
+
+        private static readonly Dictionary<string, IntPtr> Texttures =
+            new Dictionary<string, IntPtr>(StringComparer.Ordinal);
+
+        private static readonly Dictionary<string, IntPtr> TexttureMaterials =
+            new Dictionary<string, IntPtr>(StringComparer.Ordinal);
+
+        internal static IntPtr MaterialFor(IntPtr texture, string what, out string reason)
+        {
+            reason = null;
+            string key = $"{texture.ToInt64()}";
+            if (TexttureMaterials.TryGetValue(key, out IntPtr known)) return known;
+
+            if (!Resolve())
+            {
+                reason = "the game's material type could not be found";
+                return IntPtr.Zero;
+            }
+
+            IntPtr material = BuildMaterial(texture, what, out reason);
+            if (material != IntPtr.Zero) TexttureMaterials[key] = material;
+            return material;
+        }
+
+        internal static IntPtr Textture(string pngPath, out string reason) =>
+            Textture(pngPath, "jacket", out reason);
+
+        internal static IntPtr Textture(string pngPath, string what, out string reason)
+        {
+            reason = null;
+            string key = what + "\n" + pngPath;
+            if (Texttures.TryGetValue(key, out IntPtr known)) return known;
+
+            if (!Resolve())
+            {
+                reason = "the game's texture type could not be found";
+                return IntPtr.Zero;
+            }
+
+            Png.Image image = DecodeFile(pngPath, out reason);
+            if (image == null) return IntPtr.Zero;
+            IntPtr texture = BuildTexture(image, out reason);
+            if (texture != IntPtr.Zero) Texttures[key] = texture;
+            return texture;
+        }
+
+        internal static void Reset()
+        {
+            Built.Clear();
+            Texttures.Clear();
+            TexttureMaterials.Clear();
+        }
 
         private static Png.Image Decode(byte[] bytes, out string reason) =>
             Jpeg.Looks(bytes) ? Jpeg.Decode(bytes, out reason) : Png.Decode(bytes, out reason);
@@ -199,6 +250,20 @@ namespace CustomSong
         {
             Kept.Add(texture);
             Kept.Add(material);
+        }
+
+        internal static Png.Image DecodeImage(byte[] bytes, out string reason) => Decode(bytes, out reason);
+
+        internal static IntPtr BuildTextture(Png.Image image, out string reason)
+        {
+            reason = null;
+            if (!Resolve())
+            {
+                reason = "the game's texture type could not be found";
+                return IntPtr.Zero;
+            }
+
+            return BuildTexture(image, out reason);
         }
 
         internal static IntPtr BuildFromTexture(IntPtr texture, string what, out string reason)
@@ -758,6 +823,88 @@ namespace CustomSong
             if (raised == IntPtr.Zero) return true;
 
             return false;
+        }
+
+        internal static bool Overpaint(IntPtr target, string pngPath, out string reason)
+        {
+            reason = null;
+            if (!Memory.LooksLikeObject(target))
+            {
+                reason = "the target texture is not there";
+                return false;
+            }
+
+            if (string.IsNullOrEmpty(pngPath))
+            {
+                reason = "the chart has no picture path";
+                return false;
+            }
+
+            int width = WidthOf(target);
+            int height = HeightOf(target);
+            if (width <= 0 || height <= 0)
+            {
+                reason = $"the target texture reports {width}x{height}";
+                return false;
+            }
+
+            Png.Image image = DecodeFile(pngPath, out reason);
+            if (image == null) return false;
+            int pixels = width * height;
+            IntPtr colors = Il2CppInterop.Runtime.IL2CPP.il2cpp_array_new(_color32Class, (ulong)pixels);
+            if (colors == IntPtr.Zero)
+            {
+                reason = "the pixel array could not be allocated";
+                return false;
+            }
+
+            byte* destination = (byte*)(colors + Offsets.Runtime.ArrayDataOffset);
+            for (int y = 0; y < height; y++)
+            {
+                int sy = (height - 1 - y) * image.Height / height;
+                if (sy < 0) sy = 0;
+                if (sy >= image.Height) sy = image.Height - 1;
+                for (int x = 0; x < width; x++)
+                {
+                    int sx = x * image.Width / width;
+                    if (sx >= image.Width) sx = image.Width - 1;
+                    int from = (sy * image.Width + sx) * 4;
+                    int to = (y * width + x) * 4;
+                    destination[to] = image.Rgba[from];
+                    destination[to + 1] = image.Rgba[from + 1];
+                    destination[to + 2] = image.Rgba[from + 2];
+                    destination[to + 3] = image.Rgba[from + 3];
+                }
+            }
+
+            IntPtr setPixels = Entry(_textureClass, "SetPixels32", 1);
+            if (setPixels == IntPtr.Zero)
+            {
+                reason = "Texture2D.SetPixels32 could not be found";
+                return false;
+            }
+
+            IntPtr* pixelsArgs = stackalloc IntPtr[1];
+            pixelsArgs[0] = colors;
+            if (!Invoke(setPixels, target, pixelsArgs, 1, out reason)) return false;
+            IntPtr apply = Entry(_textureClass, "Apply", 0);
+            if (apply == IntPtr.Zero)
+            {
+                reason = "Texture2D.Apply could not be found";
+                return false;
+            }
+
+            return Invoke(apply, target, null, 0, out reason);
+        }
+
+        private static int HeightOf(IntPtr texture)
+        {
+            IntPtr getter = Entry(_textureClass, "get_height", 0);
+            if (getter == IntPtr.Zero) return -1;
+            IntPtr raised = IntPtr.Zero;
+            IntPtr boxed = Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(getter, texture, null, ref raised);
+            if (raised != IntPtr.Zero || boxed == IntPtr.Zero) return -1;
+            return *(int*)(boxed + Offsets.Runtime.BoxedData);
         }
 
         private static int WidthOf(IntPtr texture)

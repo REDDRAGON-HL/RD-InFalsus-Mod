@@ -88,7 +88,9 @@ namespace CustomSong
             if (!Songs(root, folder, out built.Songs, out reason)) return false;
             built.SongPath = built.Songs[0];
             if (!Jackets(root, folder, out built.JacketPaths, out reason)) return false;
-            if (!Backgrounds(root, folder, out built.BackgroundPaths, out reason)) return false;
+
+            if (!Backgrounds(root, folder, out built.BackgroundPaths, out reason))
+                return false;
             if (!Anomalies(root, folder, out built.AnomalyPaths, out reason)) return false;
             if (!Previews(root, out built.Previews, out reason)) return false;
             built.PreviewStart = built.Previews[0][0];
@@ -524,7 +526,80 @@ namespace CustomSong
 
             if (!root.TryGetProperty("background", out JsonElement token) ||
                 token.ValueKind == JsonValueKind.Null) return true;
-            return OneOrFour(root, folder, "background", BackgroundExtensions, true, out paths, out reason);
+
+            if (token.ValueKind == JsonValueKind.String)
+            {
+                if (!Background(folder, token.GetString(), out string one, out reason)) return false;
+                var same = new string[ChartInfo.Difficulties];
+                for (int i = 0; i < same.Length; i++) same[i] = one;
+                paths = same;
+                return true;
+            }
+
+            if (token.ValueKind != JsonValueKind.Array)
+            {
+                reason = "\"background\" is neither a name nor a list of names";
+                return false;
+            }
+
+            int count = token.GetArrayLength();
+            if (count != ChartInfo.Difficulties)
+            {
+                reason = $"\"background\" has {count} entries, not {ChartInfo.Difficulties}";
+                return false;
+            }
+
+            var result = new string[ChartInfo.Difficulties];
+            bool any = false;
+
+            for (int i = 0; i < result.Length; i++)
+            {
+                JsonElement item = token[i];
+                if (item.ValueKind == JsonValueKind.Null) continue;
+
+                if (item.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetString()))
+                {
+                    reason = $"\"background\"[{i}] is not a name";
+                    return false;
+                }
+
+                if (!Background(folder, item.GetString(), out result[i], out reason)) return false;
+                any = true;
+            }
+
+            if (any) paths = result;
+            return true;
+        }
+
+        private static bool Background(string folder, string name, out string path, out string reason)
+        {
+            reason = null;
+            path = null;
+
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                reason = "\"background\" is an empty name";
+                return false;
+            }
+
+            if (BackgroundCatalog.TryGameIndex(name, out int _))
+            {
+                path = name;
+                return true;
+            }
+
+            if (!LocalFileAt(folder, "background", name, BackgroundExtensions, out path, out reason))
+            {
+                string extension = Path.GetExtension(name).ToLowerInvariant();
+                if (Array.IndexOf(BackgroundExtensions, extension) < 0)
+                {
+                    reason = $"\"background\" is neither a local image/video nor a game " +
+                             $"background name: {name}";
+                }
+                return false;
+            }
+
+            return true;
         }
 
         private static bool OneOrFour(JsonElement root, string folder, string key, string[] allowed,

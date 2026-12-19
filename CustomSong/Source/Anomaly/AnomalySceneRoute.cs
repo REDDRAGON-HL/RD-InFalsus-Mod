@@ -8,7 +8,7 @@ namespace CustomSong
 {
     internal static unsafe class AnomalySceneRoute
     {
-        private const int EnvelopeSize = 0x1B8;
+        private const int EnvelopeSize = 0x1C8;
         private const int PlayTypeAt = 0x18;
         private const byte BossPlay = 2;
         private const int Flags = 2;
@@ -316,7 +316,7 @@ namespace CustomSong
             IntPtr klass = Il2CppInterop.Runtime.IL2CPP.il2cpp_object_get_class(_scene);
             IntPtr handler = klass == IntPtr.Zero
                 ? IntPtr.Zero
-                : Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(klass, "_vP", 2);
+                : Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(klass, "_oO", 2);
             if (handler == IntPtr.Zero)
             {
                 ModLog.Warn("anomaly: the page's difficulty handler was not found; it starts its own pick");
@@ -430,13 +430,13 @@ namespace CustomSong
         {
             if (_asked) return !_failed;
             _asked = true;
-            IntPtr fill = MethodResolver.ByRuntime("_nG", "_eKA", "Game.dll", "_b");
-            IntPtr story = MethodResolver.ByRuntime("_nG", "_fKA", "Game.dll", "_b");
-            IntPtr queue = MethodResolver.ByRuntime(Transition, "_pP", "Game.dll", "ifapp.Game.Scenes");
-            IntPtr start = MethodResolver.ByRuntime(Transition, "_rP", "Game.dll", "ifapp.Game.Scenes");
-            IntPtr routine = MethodResolver.ByName("CoreScene", "_bj");
-            IntPtr getCore = MethodResolver.ByRuntime("CoreScene", "_YI", "Game.dll", "ifapp.Game.Scenes");
-            IntPtr requirement = MethodResolver.ByRuntime("StoryDetails", "_rpA", "Game.Data.dll",
+            IntPtr fill = MethodResolver.ByRuntime("_oH", "_RxA", "Game.dll", "_b");
+            IntPtr story = MethodResolver.ByRuntime("_oH", "_SxA", "Game.dll", "_b");
+            IntPtr queue = MethodResolver.ByRuntime(Transition, "_gO", "Game.dll", "ifapp.Game.Scenes");
+            IntPtr start = MethodResolver.ByRuntime(Transition, "_IO", "Game.dll", "ifapp.Game.Scenes");
+            IntPtr routine = MethodResolver.ByName("CoreScene", "_lF");
+            IntPtr getCore = MethodResolver.ByRuntime("CoreScene", "_IF", "Game.dll", "ifapp.Game.Scenes");
+            IntPtr requirement = MethodResolver.ByRuntime("StoryDetails", "_wcb", "Game.Data.dll",
                                                           "ifapp.Game.Data.Story");
 
             if (fill == IntPtr.Zero || story == IntPtr.Zero || queue == IntPtr.Zero ||

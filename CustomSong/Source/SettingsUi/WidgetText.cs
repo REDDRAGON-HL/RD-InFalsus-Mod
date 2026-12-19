@@ -18,6 +18,7 @@ namespace CustomSong
         private const int TpRuntimeString = 0x20;
         private const int TpParam1Key = 0x48;
         private const int LayoutDirect = 4;
+        private const int TextFont = 0x20;
         private const int CharBuffer = 0x118;
         private const int DirtyFlags = 0xF0;
         private const int DirtyMesh = 8 | 16 | 1;
@@ -120,6 +121,32 @@ namespace CustomSong
             {
                 ModLog.Warn("level labels: a text could not be written: " + ModLog.Describe(e));
                 return IntPtr.Zero;
+            }
+        }
+
+        internal static bool SetFamily(IntPtr fastText, IntPtr family)
+        {
+            if (!Memory.LooksLikeObject(fastText) || !Memory.LooksLikeObject(family)) return false;
+            if (Memory.Ptr(fastText + TextFont) == family) return false;
+
+            try
+            {
+                Memory.WritePtr(fastText + TextFont, family);
+                Memory.WriteI32(fastText + DirtyFlags, Memory.I32(fastText + DirtyFlags) | DirtyMesh);
+                Memory.WritePtr(fastText + CharBuffer, IntPtr.Zero);
+
+                if (_process != IntPtr.Zero)
+                {
+                    IntPtr raised = Raised.Call(_process, fastText, null);
+                    if (raised != IntPtr.Zero)
+                        ModLog.Warn("level labels: a font family swap raised " + Raised.Text(raised));
+                }
+                return true;
+            }
+            catch (Exception e)
+            {
+                ModLog.Warn("level labels: a font family could not be swapped: " + ModLog.Describe(e));
+                return false;
             }
         }
 

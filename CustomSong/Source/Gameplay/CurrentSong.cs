@@ -19,25 +19,22 @@ namespace CustomSong
             difficulty = -1;
             if (!Offsets.Ready) return false;
             IntPtr payload = Payload();
-            if (payload == IntPtr.Zero) return false;
-            int index = IndexOf(Memory.U8(payload + PayloadDifficulty));
-            if (index < 0)
+            if (payload != IntPtr.Zero)
             {
-                Refused(payload, $"the difficulty byte is not one of the four flags");
-                return false;
+                int index = IndexOf(Memory.U8(payload + PayloadDifficulty));
+                if (index >= 0)
+                {
+                    IntPtr song = payload + PayloadSong;
+                    if (Memory.LooksLikeObject(Memory.Ptr(song + SongInfoCharts)))
+                    {
+                        songInfo = song;
+                        difficulty = index;
+                        return true;
+                    }
+                }
             }
 
-            IntPtr song = payload + PayloadSong;
-
-            if (!Memory.LooksLikeObject(Memory.Ptr(song + SongInfoCharts)))
-            {
-                Refused(payload, "the selected song has no chart array");
-                return false;
-            }
-
-            songInfo = song;
-            difficulty = index;
-            return true;
+            return ReadFromScene(out songInfo, out difficulty);
         }
 
         internal static bool TryReadSong(out IntPtr songInfo)
@@ -45,12 +42,51 @@ namespace CustomSong
             songInfo = IntPtr.Zero;
             if (!Offsets.Ready) return false;
             IntPtr payload = Payload();
-            if (payload == IntPtr.Zero) return false;
-            IntPtr song = payload + PayloadSong;
-            if (Memory.U16(song + Offsets.Song.Id) == 0) return false;
-            if (!Memory.LooksLikeObject(Memory.Ptr(song + SongInfoCharts))) return false;
-            songInfo = song;
-            return true;
+            if (payload != IntPtr.Zero)
+            {
+                IntPtr song = payload + PayloadSong;
+                if (Memory.U16(song + Offsets.Song.Id) != 0 &&
+                    Memory.LooksLikeObject(Memory.Ptr(song + SongInfoCharts)))
+                {
+                    songInfo = song;
+                    return true;
+                }
+            }
+
+            if (ReadFromScene(out IntPtr found, out int _))
+            {
+                songInfo = found;
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool ReadFromScene(out IntPtr songInfo, out int difficulty)
+        {
+            songInfo = IntPtr.Zero;
+            difficulty = -1;
+            if (!Fields()) return false;
+            IntPtr scene = Hooks.SongSelect;
+            if (!Memory.LooksLikeObject(scene)) return false;
+            ushort id = Memory.U16(scene + SelectedSong);
+            int index = IndexOf(Memory.U8(scene + SceneDifficulty));
+            if (id == 0 || index < 0) return false;
+            int size = Offsets.Song.Size;
+            if (size <= 0) return false;
+            IntPtr list = Memory.Ptr(scene + SceneList);
+            if (!Memory.TryList(list, out IntPtr items, out int count)) return false;
+
+            for (int i = 0; i < count; i++)
+            {
+                IntPtr at = items + i * size;
+                if (Memory.U16(at + Offsets.Song.Id) != id) continue;
+                songInfo = at;
+                difficulty = index;
+                return true;
+            }
+
+            return false;
         }
 
         [System.Diagnostics.Conditional("DEBUG")]
@@ -60,6 +96,7 @@ namespace CustomSong
 
         private static int SelectedSong = Offsets.Unresolved;
         private static int SceneDifficulty = Offsets.Unresolved;
+        private static int SceneList = Offsets.Unresolved;
         private static int SaveContainer = Offsets.Unresolved;
         private static int SaveObject = Offsets.Unresolved;
         private static int SaveState = Offsets.Unresolved;
@@ -123,7 +160,7 @@ namespace CustomSong
         private static int FromSave()
         {
             if (_saveMissing) return -1;
-            if (_saveClass == IntPtr.Zero) _saveClass = FieldResolver.ClassPointer("_NH");
+            if (_saveClass == IntPtr.Zero) _saveClass = FieldResolver.ClassPointer("_qI");
             if (_saveClass == IntPtr.Zero) return -1;
             IntPtr statics = FieldResolver.Statics(_saveClass);
             if (statics == IntPtr.Zero) return -1;
@@ -134,7 +171,7 @@ namespace CustomSong
             {
                 SaveState = FieldResolver.Field("SingleFileSaveDataV2", "GeneralSaveState");
                 SaveDifficulty = FieldResolver.Field("GeneralSaveStateV5", "LastSelectedDifficulty");
-                SaveContainer = FieldResolver.Field("_NH", "_DEb");
+                SaveContainer = FieldResolver.Field("_qI", "_hOb");
 
                 if (SaveState < 0 || SaveDifficulty < 0 || SaveContainer < 0)
                 {
@@ -151,7 +188,7 @@ namespace CustomSong
 
             if (SaveObject == Offsets.Unresolved)
             {
-                SaveObject = FieldOn(container, "_iEb");
+                SaveObject = FieldOn(container, "_LOb");
                 if (SaveObject < 0) { _saveMissing = true; return -1; }
             }
 
@@ -195,14 +232,15 @@ namespace CustomSong
             if (klass == IntPtr.Zero) return false;
             IntPtr statics = FieldResolver.Statics(klass);
             if (statics == IntPtr.Zero) return false;
-            PayloadSong = FieldResolver.Field("_nG", "_LYA");
-            PayloadDifficulty = FieldResolver.Field("_nG", "_mYA");
-            SelectedSong = FieldResolver.Field("SongSelectScene", "_sr");
-            SceneDifficulty = FieldResolver.Field("SongSelectScene", "_Sr");
-            PayloadField = FieldResolver.Field("SongSelectScene", "_xr");
+            PayloadSong = FieldResolver.Field("_oH", "_Xib");
+            PayloadDifficulty = FieldResolver.Field("_oH", "_yib");
+            SelectedSong = FieldResolver.Field("SongSelectScene", "_Hq");
+            SceneDifficulty = FieldResolver.Field("SongSelectScene", "_iq");
+            SceneList = FieldResolver.Field("SongSelectScene", "_gq");
+            PayloadField = FieldResolver.Field("SongSelectScene", "_Mq");
 
             if (PayloadSong < 0 || PayloadDifficulty < 0 || SelectedSong < 0 ||
-                SceneDifficulty < 0 || PayloadField < 0)
+                SceneDifficulty < 0 || SceneList < 0 || PayloadField < 0)
             {
                 _fieldsMissing = true;
                 ModLog.Error("SongSelectScene's payload could not be read by name in this build; " +

@@ -253,6 +253,9 @@ namespace CustomSong
 
             if (Auto.AutoMark.Ran || ReplayCore.Ran)
             {
+                if (ours)
+                {
+                }
                 HandOverTheStoredScore(table, songInfo, newResult, existingScore);
                 return NoChange;
             }

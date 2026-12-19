@@ -18,16 +18,16 @@ namespace CustomSong
 
         private static bool InstallResultsUnlock()
         {
-            IntPtr target = MethodResolver.ByName("DifficultyUnlockContainer", "_GB");
+            IntPtr target = MethodResolver.ByName("DifficultyUnlockContainer", "_YB");
             if (target == IntPtr.Zero)
             {
                 ModLog.Error("the results screen's unlock progress will keep showing for custom songs");
                 return false;
             }
 
-            _unlockDifficulty = FieldResolver.Field("_lH", "_leb");
-            _unlockNone = FieldResolver.EnumValue("_lH._MH", "_Ueb");
-            _unlockSize = FieldResolver.ValueSize("_lH");
+            _unlockDifficulty = FieldResolver.Field("_NI", "_oob");
+            _unlockNone = FieldResolver.EnumValue("_NI._pI", "_Xob");
+            _unlockSize = FieldResolver.ValueSize("_NI");
 
             if (_unlockDifficulty < 0 || _unlockDifficulty >= _unlockSize ||
                 _unlockNone < 0 || _unlockNone > byte.MaxValue ||

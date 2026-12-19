@@ -264,8 +264,8 @@ namespace CustomSong
 
             if (_engineField == Offsets.Unresolved)
             {
-                _engineField = FieldResolver.Field("GameScene", "_DN");
-                _clockField = FieldResolver.Field("_VD", "_WEA");
+                _engineField = FieldResolver.Field("GameScene", "_xL");
+                _clockField = FieldResolver.Field("_lD", "_AEA");
                 if (_engineField < 0 || _clockField < 0)
                 {
                     _clockMissing = true;

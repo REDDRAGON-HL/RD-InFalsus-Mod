@@ -23,7 +23,7 @@ namespace CustomSong
             if (!Resolve()) return;
             IntPtr scene = Hooks.SongSelect;
             if (!Memory.LooksLikeObject(scene)) return;
-            IntPtr handle = Memory.Ptr(scene + PreviewHandle);
+            IntPtr handle = Memory.Ptr(scene + PreviewHandleOffset());
             if (!Memory.LooksLikeObject(handle))
             {
                 return;
@@ -32,7 +32,17 @@ namespace CustomSong
             Mute(handle);
         }
 
-        private const int PreviewHandle = 0x1B8;
+        private static int _previewOffset = int.MinValue;
+
+        private static int PreviewHandleOffset()
+        {
+            if (_previewOffset == int.MinValue)
+            {
+                _previewOffset = FieldResolver.Lookup("SongSelectScene", "_Kq");
+                if (_previewOffset < 0) _previewOffset = 0x1B8;
+            }
+            return _previewOffset;
+        }
 
         private static bool Mute(IntPtr handle)
         {
@@ -43,7 +53,7 @@ namespace CustomSong
                 IntPtr klass = Il2CppInterop.Runtime.IL2CPP.il2cpp_object_get_class(_instance);
                 IntPtr method = klass == IntPtr.Zero
                     ? IntPtr.Zero
-                    : Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(klass, "_AgA", 2);
+                    : Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(klass, "_RsA", 2);
                 if (method == IntPtr.Zero) return false;
                 IntPtr local = handle;
                 float zero = 0f;
@@ -91,7 +101,7 @@ namespace CustomSong
                 IntPtr klass = Il2CppInterop.Runtime.IL2CPP.il2cpp_object_get_class(_instance);
                 IntPtr method = klass == IntPtr.Zero
                     ? IntPtr.Zero
-                    : Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(klass, "_OFA", 3);
+                    : Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(klass, "_FsA", 3);
                 if (method == IntPtr.Zero)
                 {
                     ModLog.Warn("anomaly: the audio player's play-by-name was not found");
@@ -142,7 +152,7 @@ namespace CustomSong
         {
             if (_asked) return !_failed;
             _asked = true;
-            IntPtr klass = Il2CppInterop.Runtime.IL2CPP.GetIl2CppClass("Game.Audio.dll", "_J", "_zf");
+            IntPtr klass = Il2CppInterop.Runtime.IL2CPP.GetIl2CppClass("Game.Audio.dll", "_k", "_Zg");
             if (klass == IntPtr.Zero)
             {
                 _failed = true;
@@ -152,7 +162,7 @@ namespace CustomSong
 
             Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_class_init(klass);
             IntPtr statics = FieldResolver.Statics(klass);
-            int offset = FieldResolver.Lookup("_zf", "_psA");
+            int offset = FieldResolver.Lookup("_Zg", "_wBb");
             IntPtr instance = statics == IntPtr.Zero || offset < 0
                 ? IntPtr.Zero
                 : Memory.Ptr(statics + offset);

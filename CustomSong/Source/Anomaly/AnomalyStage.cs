@@ -19,18 +19,18 @@ namespace CustomSong
         private static readonly Dictionary<string, string> Classes =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                ["chronophobia"] = "_Be",
-                ["codeleviathan"] = "_de",
-                ["coldsea"] = "_Fe",
-                ["enigma"] = "_ke",
-                ["kiretsu"] = "_pe",
-                ["kuukaku"] = "_Qe",
-                ["latentduality"] = "_se",
-                ["memoire"] = "_Te",
-                ["phylaxron"] = "_Xe",
-                ["tactom"] = "_ze",
-                ["tokonagi"] = "_bE",
-                ["zetta"] = "_CE",
+                ["chronophobia"] = "_rD",
+                ["codeleviathan"] = "_SD",
+                ["coldsea"] = "_vD",
+                ["enigma"] = "_ZD",
+                ["kiretsu"] = "_Ee",
+                ["kuukaku"] = "_ge",
+                ["latentduality"] = "_He",
+                ["memoire"] = "_je",
+                ["phylaxron"] = "_ne",
+                ["tactom"] = "_Oe",
+                ["tokonagi"] = "_Qe",
+                ["zetta"] = "_se",
             };
 
         internal static void Arm(string baseName)
@@ -94,7 +94,7 @@ namespace CustomSong
         {
             try
             {
-                IntPtr klass = Il2CppInterop.Runtime.IL2CPP.GetIl2CppClass("Game.dll", "_E", _className);
+                IntPtr klass = Il2CppInterop.Runtime.IL2CPP.GetIl2CppClass("Game.dll", "_d", _className);
                 if (klass == IntPtr.Zero)
                 {
                     ModLog.Warn($"anomaly: {_className} is not in this build");
@@ -136,8 +136,8 @@ namespace CustomSong
         {
             if (_asked) return !_failed;
             _asked = true;
-            _offController = FieldResolver.Lookup("GameScene", "_DN");
-            _offSpecial = FieldResolver.Lookup("_VD", "_wEA");
+            _offController = FieldResolver.Lookup("GameScene", "_xL");
+            _offSpecial = FieldResolver.Lookup("_lD", "_aEA");
 
             if (_offController < 0 || _offSpecial < 0)
             {

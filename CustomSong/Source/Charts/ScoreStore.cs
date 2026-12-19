@@ -10,13 +10,8 @@ namespace CustomSong
     {
         private static int SaveContainer = Offsets.Unresolved;
         private static int FieldFullPath = Offsets.Unresolved;
-        private static int FieldGameResults = Offsets.Unresolved;
-        private static int FieldWrittenBytes = Offsets.Unresolved;
-        private static int FieldWrittenLength = Offsets.Unresolved;
         private const string FileName = "cs.sav";
         private const string TempFileName = "cs_temp.sav";
-        private const string ShortName = "cs";
-        private const string ShortTempName = "cs_temp";
         private static bool _resolved;
         internal static IntPtr Table;
         internal static IntPtr Container;
@@ -26,8 +21,6 @@ namespace CustomSong
         internal static long EncounterWrites, EncounterDropped;
         internal static bool EncounterRan;
         private static bool _writeFailed;
-        private static IntPtr _containerHandle;
-        private static IntPtr _objectHandle;
         private static IntPtr _tableHandle;
         internal static bool Ready => Table != IntPtr.Zero;
 
@@ -91,7 +84,7 @@ namespace CustomSong
             try
             {
                 IntPtr save = PlayerSave();
-                int containerField = FieldResolver.Field("_NH", "_DEb");
+                int containerField = FieldResolver.Field("_qI", "_hOb");
                 if (containerField < 0) { PrepareFailed("no field"); return; }
                 SaveContainer = containerField;
                 IntPtr official = save == IntPtr.Zero ? IntPtr.Zero : Memory.Ptr(save + SaveContainer);
@@ -115,43 +108,57 @@ namespace CustomSong
                 }
 
                 string path = Path.Combine(folder, FileName);
-                string tempPath = Path.Combine(folder, TempFileName);
                 bool exists = File.Exists(path);
-                byte[] known = null;
-                IntPtr obj = exists ? Load(path, out known) : IntPtr.Zero;
-                if (exists && obj == IntPtr.Zero)
+                byte[] raw = exists ? ReadBytes(path) : null;
+                IntPtr table = raw != null && raw.Length > 0 ? Deserialize(raw) : IntPtr.Zero;
+                byte[] results = table != IntPtr.Zero ? raw : null;
+                bool converted = false;
+
+                if (raw != null && raw.Length > 0 && table == IntPtr.Zero &&
+                    LegacyResults.TryExtract(raw, out byte[] oldSlice, out int _, out int _))
                 {
-                    ModLog.Error("the custom results file exists but could not be read, so it was " +
-                                      "left alone; the custom songs' scores will not be read or saved");
-                    return;
+                    IntPtr oldTable = Deserialize(oldSlice);
+                    if (oldTable != IntPtr.Zero)
+                    {
+                        table = oldTable;
+                        results = oldSlice;
+                        converted = true;
+                        ModLog.Load("custom results: read the old cs.sav results container");
+                    }
                 }
 
-                if (obj == IntPtr.Zero)
+                if (exists && table == IntPtr.Zero)
                 {
-                    obj = CreateDefault();
-                    if (obj == IntPtr.Zero) { PrepareFailed("no save object"); return; }
+                    string aside = path + ".unreadable";
+                    try { if (File.Exists(aside)) File.Delete(aside); File.Move(path, aside); }
+                    catch (Exception e)
+                    {
+                        ModLog.Warn("the unreadable custom results file could not be moved aside: " +
+                                    ModLog.Describe(e));
+                    }
+
+                    ModLog.Warn("the custom results file could not be read; it was moved to '" +
+                                aside + "' and a new one will be written");
+                    exists = false;
+                    raw = null;
+                    results = null;
                 }
 
-                IntPtr table = Memory.Ptr(obj + FieldGameResults);
-                if (!Memory.LooksLikeObject(table))
+                if (table == IntPtr.Zero)
                 {
                     table = NewResults();
                     if (table == IntPtr.Zero) { PrepareFailed("no table"); return; }
-                    Memory.WritePtr(obj + FieldGameResults, table);
                 }
 
-                IntPtr container = NewContainer(klass, obj, path, tempPath, known);
-                if (container == IntPtr.Zero) { PrepareFailed("no container"); return; }
-
-                Root(ref _containerHandle, container);
-                Root(ref _objectHandle, obj);
                 Root(ref _tableHandle, table);
                 string failed = SelfCheck(table);
                 if (failed != null) { PrepareFailed(failed); return; }
 
-                Container = container;
+                Container = table;
                 Table = table;
                 FilePath = path;
+                SelfRoundtrip(table);
+                if (!exists || converted) Save();
                 ScoreKeys.Migrate(table);
                 if (ScoreKeys.Refiled > 0)
                 {
@@ -170,7 +177,7 @@ namespace CustomSong
 
         private static IntPtr PlayerSave()
         {
-            IntPtr klass = FieldResolver.ClassPointer("_NH");
+            IntPtr klass = FieldResolver.ClassPointer("_qI");
             if (klass == IntPtr.Zero) return IntPtr.Zero;
             IntPtr statics = FieldResolver.Statics(klass);
             if (statics == IntPtr.Zero) return IntPtr.Zero;
@@ -187,10 +194,10 @@ namespace CustomSong
                 handle = Il2CppInterop.Runtime.IL2CPP.il2cpp_gchandle_new(obj, false);
                 IntPtr back = Il2CppInterop.Runtime.IL2CPP.il2cpp_gchandle_get_target(handle);
                 if (back != obj)
-                    {
+                {
                     ModLog.Warn($"a gc handle answered with 0x{back.ToInt64():X} for an object at " +
                                      $"0x{obj.ToInt64():X}; the custom results are not safe this session");
-                    }
+                }
             }
             catch (Exception e)
             {
@@ -230,35 +237,23 @@ namespace CustomSong
 
         internal static void Save()
         {
-            if (Container == IntPtr.Zero) return;
-
+            if (Table == IntPtr.Zero || string.IsNullOrEmpty(FilePath)) return;
             try
             {
-                IntPtr klass = Il2CppInterop.Runtime.IL2CPP.il2cpp_object_get_class(Container);
-                IntPtr method = klass == IntPtr.Zero ? IntPtr.Zero : MethodOn(klass, "_JOA", 0);
-                if (method == IntPtr.Zero)
+                byte[] bytes = SerializeTable(Table, out string why);
+                if (bytes == null)
                 {
-                    SaveFailed("the save method is not on the container in this build");
+                    SaveFailed(why);
                     return;
                 }
 
-                long before = Stamp(FilePath);
-                IntPtr raised = IntPtr.Zero;
-                Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(method, Container, null, ref raised);
-                if (raised == IntPtr.Zero)
-                {
-                    Saves++;
-                    return;
-                }
-
-                if (Stamp(FilePath) != before)
-                {
-                    Saves++;
-                    Late++;
-                    return;
-                }
-
-                SaveFailed(Raised.Text(raised));
+                string path = FilePath;
+                string temp = Path.Combine(Path.GetDirectoryName(path), TempFileName);
+                try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception) { }
+                File.WriteAllBytes(temp, bytes);
+                File.Move(temp, path, true);
+                Saves++;
+                _writeFailed = false;
             }
             catch (Exception e)
             {
@@ -266,16 +261,76 @@ namespace CustomSong
             }
         }
 
-        private static long Stamp(string path)
+        private static byte[] SerializeTable(IntPtr table, out string why)
         {
-            try
+            why = null;
+            IntPtr serializer = MemoryPackSerializer();
+            IntPtr definition = serializer == IntPtr.Zero
+                ? IntPtr.Zero
+                : MethodOn(serializer, "Serialize", 2, genericOnly: true);
+            if (definition == IntPtr.Zero)
             {
-                var file = new FileInfo(path);
-                return file.LastWriteTimeUtc.Ticks ^ file.Length;
+                why = "MemoryPackSerializer.Serialize could not be found";
+                return null;
             }
-            catch (Exception)
+
+            IntPtr tableClass = FieldResolver.ClassPointer("GameResultsV4");
+            IntPtr method = MethodResolver.InflatedMethod(serializer, definition, "MemoryPackSerializer",
+                                                          "Serialize", tableClass);
+            if (method == IntPtr.Zero)
             {
-                return -1;
+                why = "MemoryPackSerializer.Serialize could not be instantiated for GameResultsV4";
+                return null;
+            }
+
+            IntPtr value = table;
+            IntPtr* args = stackalloc IntPtr[2];
+            args[0] = (IntPtr)(&value);
+            args[1] = SerializerOptions();
+            IntPtr raised = IntPtr.Zero;
+            IntPtr array = Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(
+                method, IntPtr.Zero, (void**)args, ref raised);
+            if (raised != IntPtr.Zero)
+            {
+                why = "serialize raised: " + Raised.Text(raised);
+                return null;
+            }
+            if (!Memory.LooksLikeObject(array))
+            {
+                why = "serialize answered with nothing";
+                return null;
+            }
+
+            int length = Memory.I32(array + Offsets.Runtime.ArrayLength);
+            if (length <= 0 || length > 32 * 1024 * 1024)
+            {
+                why = $"serialize answered with a bad length {length} (class {Memory.ClassName(array)})";
+                return null;
+            }
+
+            var bytes = new byte[length];
+            System.Runtime.InteropServices.Marshal.Copy(array + Offsets.Runtime.ArrayDataOffset,
+                                                         bytes, 0, length);
+            return bytes;
+        }
+
+        private static void SelfRoundtrip(IntPtr table)
+        {
+            byte[] bytes = SerializeTable(table, out string why);
+            if (bytes == null)
+            {
+                ModLog.Warn("custom results: the save format check failed: " + why);
+                return;
+            }
+
+            IntPtr back = Deserialize(bytes);
+            string failed = back == IntPtr.Zero ? "it read back as nothing" : SelfCheck(back);
+            if (failed != null)
+            {
+                ModLog.Warn($"custom results: the save format check failed on the way back ({bytes.Length} byte(s)): {failed}");
+            }
+            else
+            {
             }
         }
 
@@ -283,48 +338,32 @@ namespace CustomSong
         {
             if (_writeFailed) return;
             _writeFailed = true;
-            ModLog.Error("the custom results file could not be written; this session's custom " +
-                              "scores are not saved: " + why);
+            ModLog.Warn("the custom results file could not be written: " + why);
         }
 
-        private static IntPtr Load(string path, out byte[] raw)
+        private static byte[] ReadBytes(string path)
         {
-            raw = null;
-            byte[] bytes;
             try
             {
-                bytes = File.ReadAllBytes(path);
+                return File.ReadAllBytes(path);
             }
             catch (Exception e)
             {
                 ModLog.Warn($"reading {FileName} failed: {ModLog.Describe(e)}");
-                return IntPtr.Zero;
+                return null;
             }
-
-            if (bytes.Length == 0)
-            {
-                ModLog.Warn($"{FileName} is empty");
-                return IntPtr.Zero;
-            }
-
-            raw = bytes;
-            return Deserialize(bytes);
         }
 
         private static IntPtr Deserialize(byte[] bytes)
         {
-            IntPtr saveClass = FieldResolver.ClassPointer("SingleFileSaveDataV2");
-            if (saveClass == IntPtr.Zero)
+            IntPtr tableClass = FieldResolver.ClassPointer("GameResultsV4");
+            if (tableClass == IntPtr.Zero)
             {
-                ModLog.Warn("SingleFileSaveDataV2 could not be found; the custom results file " +
-                                 "cannot be read");
+                ModLog.Warn("GameResultsV4 could not be found; the custom results file cannot be read");
                 return IntPtr.Zero;
             }
 
-            IntPtr serializer = FieldResolver.ClassPointer("MemoryPackSerializer");
-            if (serializer == IntPtr.Zero)
-                serializer = Il2CppInterop.Runtime.IL2CPP.GetIl2CppClass("MemoryPack.dll", "MemoryPack",
-                                                                        "MemoryPackSerializer");
+            IntPtr serializer = MemoryPackSerializer();
             if (serializer == IntPtr.Zero)
             {
                 ModLog.Warn("MemoryPackSerializer could not be found; the custom results file " +
@@ -341,11 +380,10 @@ namespace CustomSong
             }
 
             IntPtr method = MethodResolver.InflatedMethod(serializer, definition, "MemoryPackSerializer",
-                                                          "Deserialize", saveClass);
+                                                          "Deserialize", tableClass);
             if (method == IntPtr.Zero)
             {
-                ModLog.Warn("MemoryPackSerializer.Deserialize could not be instantiated for the " +
-                                 "save type; the custom results file cannot be read");
+                ModLog.Warn("MemoryPackSerializer.Deserialize could not be instantiated for GameResultsV4");
                 return IntPtr.Zero;
             }
 
@@ -362,50 +400,30 @@ namespace CustomSong
                 IntPtr raised = IntPtr.Zero;
                 Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(method, IntPtr.Zero, (void**)args, ref raised);
                 if (raised != IntPtr.Zero)
-                {
                     ModLog.Warn($"reading {FileName} raised: {Raised.Text(raised)}");
-                    return IntPtr.Zero;
-                }
             }
 
             if (value == IntPtr.Zero) ModLog.Warn($"reading {FileName} answered with nothing");
-            return value;
+            return Memory.LooksLikeObject(value) ? value : IntPtr.Zero;
+        }
+
+        private static IntPtr MemoryPackSerializer()
+        {
+            IntPtr serializer = FieldResolver.ClassPointer("MemoryPackSerializer");
+            if (serializer == IntPtr.Zero)
+                serializer = Il2CppInterop.Runtime.IL2CPP.GetIl2CppClass("MemoryPack.dll", "MemoryPack",
+                                                                       "MemoryPackSerializer");
+            return serializer;
         }
 
         private static IntPtr SerializerOptions()
         {
-            IntPtr klass = FieldResolver.ClassPointer("_NH");
+            IntPtr klass = FieldResolver.ClassPointer("_qI");
             if (klass == IntPtr.Zero) return IntPtr.Zero;
             IntPtr statics = FieldResolver.Statics(klass);
             if (statics == IntPtr.Zero) return IntPtr.Zero;
-            int at = FieldResolver.Field("_NH", "_dEb");
+            int at = FieldResolver.Field("_qI", "_GOb");
             return at < 0 ? IntPtr.Zero : Memory.Ptr(statics + at);
-        }
-
-        private static IntPtr CreateDefault()
-        {
-            IntPtr klass = FieldResolver.ClassPointer("SingleFileSaveDataV2");
-            if (klass == IntPtr.Zero)
-            {
-                ModLog.Warn("SingleFileSaveDataV2 could not be found, so an empty save cannot be made");
-                return IntPtr.Zero;
-            }
-
-            IntPtr method = MethodOn(klass, "CreateDefault", 0);
-            if (method == IntPtr.Zero)
-            {
-                ModLog.Warn("SingleFileSaveDataV2.CreateDefault could not be found");
-                return IntPtr.Zero;
-            }
-
-            IntPtr raised = IntPtr.Zero;
-            IntPtr obj = Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(method, IntPtr.Zero, null, ref raised);
-            if (raised != IntPtr.Zero)
-            {
-                ModLog.Warn($"making an empty save raised: {Raised.Text(raised)}");
-                return IntPtr.Zero;
-            }
-            return obj;
         }
 
         private static IntPtr NewResults()
@@ -434,100 +452,6 @@ namespace CustomSong
             return table;
         }
 
-        private static IntPtr NewContainer(IntPtr klass, IntPtr saveObject, string path, string tempPath,
-                                           byte[] known)
-        {
-            IntPtr ctor = MethodOn(klass, ".ctor", 7);
-            if (ctor == IntPtr.Zero)
-            {
-                ModLog.Warn("the save container's constructor could not be found");
-                return IntPtr.Zero;
-            }
-
-            IntPtr instance = Il2CppInterop.Runtime.IL2CPP.il2cpp_object_new(klass);
-            if (instance == IntPtr.Zero)
-            {
-                ModLog.Warn("the save container could not be allocated");
-                return IntPtr.Zero;
-            }
-
-            IntPtr* args = stackalloc IntPtr[7];
-            args[0] = saveObject;
-            args[1] = Str(ShortName);
-            args[2] = Str(ShortTempName);
-            args[3] = Str(path);
-            args[4] = Str(tempPath);
-            args[5] = IntPtr.Zero;
-            args[6] = IntPtr.Zero;
-            IntPtr raised = IntPtr.Zero;
-            Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(ctor, instance, (void**)args, ref raised);
-            if (raised != IntPtr.Zero)
-            {
-                ModLog.Warn($"building the save container raised: {Raised.Text(raised)}");
-                return IntPtr.Zero;
-            }
-
-            SeedWrittenCache(instance, known);
-            return instance;
-        }
-
-        private static void SeedWrittenCache(IntPtr container, byte[] known)
-        {
-            if (container == IntPtr.Zero) return;
-
-            try
-            {
-                int length = known == null ? 0 : known.Length;
-                IntPtr bytes = ByteArray(length);
-                if (bytes == IntPtr.Zero)
-                {
-                    ModLog.Warn("the container's write cache could not be seeded; the first save " +
-                                     "will take the game's retry path and raise an exception the file " +
-                                     "will have to be judged against");
-                    return;
-                }
-
-                if (length > 0) Marshal.Copy(known, 0, bytes + Offsets.Runtime.ArrayDataOffset, length);
-                Memory.WritePtr(container + FieldWrittenBytes, bytes);
-                Memory.WriteI32(container + FieldWrittenLength, length);
-            }
-            catch (Exception e)
-            {
-                ModLog.Warn("the container's write cache could not be seeded: " + ModLog.Describe(e));
-            }
-        }
-
-        private static IntPtr ByteArray(int count)
-        {
-            IntPtr arrayClass = BorrowedByteArrayClass();
-            if (arrayClass == IntPtr.Zero)
-            {
-                IntPtr byteClass = Il2CppInterop.Runtime.IL2CPP.GetIl2CppClass("mscorlib.dll", "System", "Byte");
-                if (byteClass == IntPtr.Zero) return IntPtr.Zero;
-                arrayClass = Il2CppInterop.Runtime.IL2CPP.il2cpp_array_class_get(byteClass, 1);
-            }
-            if (arrayClass == IntPtr.Zero) return IntPtr.Zero;
-            return Il2CppInterop.Runtime.IL2CPP.il2cpp_array_new(arrayClass, (ulong)count);
-        }
-
-        private static IntPtr BorrowedByteArrayClass()
-        {
-            try
-            {
-                if (FieldWrittenBytes <= 0) return IntPtr.Zero;
-                IntPtr save = PlayerSave();
-                IntPtr official = save == IntPtr.Zero ? IntPtr.Zero : Memory.Ptr(save + SaveContainer);
-                if (!Memory.LooksLikeObject(official)) return IntPtr.Zero;
-                IntPtr sample = Memory.Ptr(official + FieldWrittenBytes);
-                if (!Memory.LooksLikeObject(sample)) return IntPtr.Zero;
-                return Il2CppInterop.Runtime.IL2CPP.il2cpp_object_get_class(sample);
-            }
-            catch (Exception)
-            {
-                return IntPtr.Zero;
-            }
-        }
-
         private static bool _fieldsMissing;
 
         private static bool Resolve(IntPtr containerClass)
@@ -535,13 +459,9 @@ namespace CustomSong
             if (_fieldsMissing) return false;
             if (_resolved) return true;
             _resolved = true;
-            FieldFullPath = FieldOn(containerClass, "_JEb");
-            FieldWrittenBytes = FieldOn(containerClass, "_LEb");
-            FieldWrittenLength = FieldOn(containerClass, "_mEb");
-            FieldGameResults = FieldOn(FieldResolver.ClassPointer("SingleFileSaveDataV2"), "GameResults");
+            FieldFullPath = FieldOn(containerClass, "_nOb");
 
-            if (FieldFullPath < 0 || FieldWrittenBytes < 0 || FieldWrittenLength < 0 ||
-                FieldGameResults < 0)
+            if (FieldFullPath < 0)
             {
                 _fieldsMissing = true;
                 return false;

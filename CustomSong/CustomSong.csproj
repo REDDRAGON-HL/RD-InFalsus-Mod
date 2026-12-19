@@ -10,7 +10,7 @@
     <Configurations>Debug;Release;BepInExDebug;BepInExRelease</Configurations>
 
     <!-- The assembly's version number. -->
-    <AssemblyVersion>1.2.2</AssemblyVersion>
+    <AssemblyVersion>1.2.3</AssemblyVersion>
   </PropertyGroup>
 
   <!-- Which loader this build targets, and the define it compiles with. -->
@@ -51,7 +51,9 @@
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'BepInExDebug'">
     <DefineConstants>$(DefineConstants);DEBUG</DefineConstants>
-    <Optimize>false</Optimize>
+    <!-- DEBUG keeps the log lines; the optimiser stays on too. The jacket and audio decoders are
+         per-pixel managed loops, and unoptimised they turn opening the song list into minutes. -->
+    <Optimize>true</Optimize>
     <DebugType>portable</DebugType>
     <DebugSymbols>true</DebugSymbols>
   </PropertyGroup>
@@ -69,9 +71,22 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The handful of glyphs the game's own title faces lack; merged in at run time. -->
-    <EmbeddedResource Include="Source\Fonts\TitleGap.ttf">
-      <LogicalName>CustomSong.TitleGap.ttf</LogicalName>
+    <!-- The one missing-glyph fallback patch (2048 upem): the TitleGap symbols plus the whole
+         Hangul block, merged into the system face at run time. -->
+    <EmbeddedResource Include="Source\Fonts\MshyGap.ttf">
+      <LogicalName>CustomSong.MshyGap.ttf</LogicalName>
+    </EmbeddedResource>
+
+    <!-- The latency panel is composed from three of the game's own UI textures (9-slice panel
+         backing and the help-menu button normal/hover). -->
+    <EmbeddedResource Include="Source\Ui\LatencyPanel.png">
+      <LogicalName>CustomSong.LatencyPanel.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Source\Ui\LatencyButton.png">
+      <LogicalName>CustomSong.LatencyButton.png</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Source\Ui\LatencyButtonHover.png">
+      <LogicalName>CustomSong.LatencyButtonHover.png</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
 
@@ -98,10 +113,41 @@
     <Reference Include="$(LoaderDir)\Il2Cppmscorlib.dll">
       <Private>false</Private>
     </Reference>
+    <Reference Include="$(LoaderDir)\Lowiro.LayerCanvas.Runtime.dll">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="$(LoaderDir)\FastText.dll" Condition="'$(Loader)' == 'BepInEx'">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="$(LoaderDir)\Str.dll" Condition="'$(Loader)' == 'BepInEx'">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="$(LoaderDir)\Il2CppFastText.dll" Condition="'$(Loader)' == 'MelonLoader'">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="$(LoaderDir)\Il2CppStr.dll" Condition="'$(Loader)' == 'MelonLoader'">
+      <Private>false</Private>
+    </Reference>
 
     <Reference Include="$(LoaderDir)\UnityEngine.CoreModule.dll">
       <Private>false</Private>
       <Aliases>UnityEngineCore</Aliases>
+    </Reference>
+
+    <!-- The latency panel is a runtime Canvas UI (like the reference mod's overlays): Canvas lives
+         in UIModule, Image/Text/RawImage in UI, and Font.CreateDynamicFontFromOSFont in
+         TextRenderingModule. -->
+    <Reference Include="$(LoaderDir)\UnityEngine.UIModule.dll">
+      <Private>false</Private>
+      <Aliases>UnityEngineUiModule</Aliases>
+    </Reference>
+    <Reference Include="$(LoaderDir)\UnityEngine.UI.dll">
+      <Private>false</Private>
+      <Aliases>UnityEngineUI</Aliases>
+    </Reference>
+    <Reference Include="$(LoaderDir)\UnityEngine.TextRenderingModule.dll">
+      <Private>false</Private>
+      <Aliases>UnityEngineText</Aliases>
     </Reference>
 
     <!-- The AUTO switch's stopgap row is drawn with IMGUI, which lives in this module. -->

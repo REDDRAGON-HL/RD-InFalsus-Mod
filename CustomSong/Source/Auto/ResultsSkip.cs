@@ -11,8 +11,8 @@ namespace CustomSong.Auto
         private const string GameplayScene = "GameScene";
         private const string ResultsScene = "ResultsScene";
         private const string SongListScene = "SongSelectScene";
-        private const int RvaTransition = 0x6E3BE0;
-        private const int RvaLeaveGameplay = 0x6F2220;
+        private const int RvaTransition = 0x64ADE0;
+        private const int RvaLeaveGameplay = 0x6815B0;
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate IntPtr TransitionFn(IntPtr self, int flags, IntPtr unloadName, IntPtr loadName,
@@ -57,9 +57,9 @@ namespace CustomSong.Auto
         {
             if (_asked) return;
             _asked = true;
-            IntPtr target = MethodResolver.ByName("CoreScene", "_bj");
+            IntPtr target = MethodResolver.ByName("CoreScene", "_lF");
             if (target == IntPtr.Zero)
-                target = MethodResolver.ByRuntime("CoreScene", "_bj", "Game.dll", "ifapp.Game.Scenes");
+                target = MethodResolver.ByRuntime("CoreScene", "_lF", "Game.dll", "ifapp.Game.Scenes");
             if (target == IntPtr.Zero && GameAssembly.Base != IntPtr.Zero)
                 target = GameAssembly.Base + RvaTransition;
 
@@ -74,9 +74,9 @@ namespace CustomSong.Auto
                 IntPtr, int, IntPtr, IntPtr, IntPtr, IntPtr, IntPtr, IntPtr, IntPtr>)&Detour };
             _transition.Attach();
             _transitionTramp = _transition.Trampoline;
-            IntPtr leave = MethodResolver.ByName("GameScene", "_Ok");
+            IntPtr leave = MethodResolver.ByName("GameScene", "_ri");
             if (leave == IntPtr.Zero)
-                leave = MethodResolver.ByRuntime("GameScene", "_Ok", "Game.dll", "ifapp.Game.Scenes");
+                leave = MethodResolver.ByRuntime("GameScene", "_ri", "Game.dll", "ifapp.Game.Scenes");
             if (leave == IntPtr.Zero && GameAssembly.Base != IntPtr.Zero)
                 leave = GameAssembly.Base + RvaLeaveGameplay;
 
@@ -105,6 +105,10 @@ namespace CustomSong.Auto
 
                 CustomSongCore.OnSceneTransition(to);
                 ReplayCore.OnTransition(from, to);
+
+                if (from == SongListScene && to == GameplayScene)
+                    AnomalySound.MutePreview();
+                if (from == GameplayScene) LatencyCalibration.End();
                 if (from == ResultsScene && to == GameplayScene) ReplayScreen.RetryStarting();
                 if (from == ResultsScene) AutoResults.OnLeavingResults();
 
@@ -141,6 +145,11 @@ namespace CustomSong.Auto
             return true;
         }
 
+        internal static void LeaveGameplay()
+        {
+            _leave?.Invoke(IntPtr.Zero);
+        }
+
         internal static bool FinishGameplay()
         {
             IntPtr scene = Hooks.ChartScene;
@@ -148,7 +157,7 @@ namespace CustomSong.Auto
 
             if (_finishInfo == IntPtr.Zero)
             {
-                _finishInfo = MethodResolver.MethodInfoByRuntime("GameScene", "_Zk", "Game.dll",
+                _finishInfo = MethodResolver.MethodInfoByRuntime("GameScene", "_cI", "Game.dll",
                                                                  "ifapp.Game.Scenes", 1);
                 if (_finishInfo == IntPtr.Zero)
                 {

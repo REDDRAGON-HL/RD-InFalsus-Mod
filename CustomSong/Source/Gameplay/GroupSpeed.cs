@@ -6,7 +6,7 @@ namespace CustomSong
     internal static class GroupSpeed
     {
         private const int TimingGroupMask = 0x1FFFFFFF;
-        private const int TrackRenderTable = 0x4B0;
+        private const int TrackRenderTable = 0x4D8;
         private const int DictCapacityLimit = 256;
         private const int NoteCountLimit = 200000;
         private const double SeekWindowMs = 60_000.0;

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -25,8 +25,8 @@ namespace CustomSong
                 ["tokonagi"] = 556967936,
             };
         private static readonly string[] FlagNames = { "4-KEY", "NO-SPEED", "6-KEY", "FBD" };
-        private const int SelectedId = 0x19C;
-        private const int SelectedDifficulty = 0x19E;
+        private static int SelectedId => FieldResolver.Lookup("SongSelectScene", "_Hq");
+        private static int SelectedDifficulty => FieldResolver.Lookup("SongSelectScene", "_iq");
 
         private sealed class Target
         {
@@ -52,9 +52,9 @@ namespace CustomSong
 
         internal static bool Install()
         {
-            MethodInfo built = HarmonyHooks.Target("TutorialReplayContainer", "_vJ", "ifapp.Game.Scenes");
-            MethodInfo press = HarmonyHooks.Target("TutorialReplayContainer._LB", "_dk", "ifapp.Game.Scenes");
-            MethodInfo confirm = HarmonyHooks.Target("TutorialReplayContainer._LB", "_Dk", "ifapp.Game.Scenes");
+            MethodInfo built = HarmonyHooks.Target("TutorialReplayContainer", "_SH", "ifapp.Game.Scenes");
+            MethodInfo press = HarmonyHooks.Target("TutorialReplayContainer._vb", "_ci", "ifapp.Game.Scenes");
+            MethodInfo confirm = HarmonyHooks.Target("TutorialReplayContainer._vb", "_Ci", "ifapp.Game.Scenes");
             bool patched = built != null && press != null && confirm != null;
             if (!patched)
             {
@@ -168,6 +168,7 @@ namespace CustomSong
                     target.Boss = BossStories.TryGetValue(baseName, out int storyId);
                     target.StoryId = target.Boss ? storyId : 0;
                     target.PlayFlag = flag;
+
                     if (!target.Boss && !AnomalyVideo.HasVideo(baseName + "_bga.mp4"))
                         target.Problem = "这首官谱没有异象演出";
                 }
@@ -210,7 +211,7 @@ namespace CustomSong
         {
             int size = Offsets.Song.Size;
             if (size <= 0) return IntPtr.Zero;
-            IntPtr list = Memory.Ptr(scene + 0x188);
+            IntPtr list = Memory.Ptr(scene + FieldResolver.Lookup("SongSelectScene", "_gq"));
             if (!Memory.TryList(list, out IntPtr items, out int count)) return IntPtr.Zero;
 
             for (int i = 0; i < count; i++)
@@ -419,7 +420,7 @@ namespace CustomSong
                 IntPtr klass = FieldResolver.ClassPointer("GameScene");
                 IntPtr statics = klass == IntPtr.Zero ? IntPtr.Zero : FieldResolver.Statics(klass);
                 if (statics == IntPtr.Zero) return false;
-                int offset = FieldResolver.Lookup("GameScene", "_xn");
+                int offset = FieldResolver.Lookup("GameScene", "_QL");
                 return offset >= 0 && Memory.LooksLikeObject(Memory.Ptr(statics + offset));
             }
             catch (Exception)

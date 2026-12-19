@@ -1,6 +1,8 @@
-﻿extern alias UnityEngineCore;
+extern alias UnityEngineCore;
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using CustomSong.Auto;
 using Il2CppInterop.Runtime.InteropTypes;
 using UnityEngineCore::UnityEngine;
@@ -64,28 +66,29 @@ namespace CustomSong.Replay
             _asked = true;
 
             bool update = HarmonyHooks.Patch(
-                HarmonyHooks.Target("ResultsScene", "Update", "ifapp.Game.Scenes"),
+                HarmonyHooks.Target("ResultsScene", "_kK", "ifapp.Game.Scenes"),
                 null,
                 HarmonyHooks.Handler(typeof(ReplayScreen), nameof(UpdatePostfix)));
 
             bool click = HarmonyHooks.Patch(
-                HarmonyHooks.Target("UIButton", "_lSA", "ifapp.Game.UI.Common"),
+                HarmonyHooks.Target("UIButton", "_Fgb", "ifapp.Game.UI.Common"),
                 HarmonyHooks.Handler(typeof(ReplayScreen), nameof(ClickedPrefix)));
+            bool press = InstallPressHook();
 
             bool splash = HarmonyHooks.Patch(
-                HarmonyHooks.Target("ResultsSplashContainer", "_xM", "ifapp.Game.Scenes"),
+                HarmonyHooks.Target("ResultsSplashContainer", "_nl", "ifapp.Game.Scenes"),
                 HarmonyHooks.Handler(typeof(ReplayScreen), nameof(SplashDonePrefix)));
 
             bool reveal = HarmonyHooks.Patch(
-                HarmonyHooks.Target("ResultsSplashContainer", "_yM", "ifapp.Game.Scenes"),
+                HarmonyHooks.Target("ResultsSplashContainer", "_ol", "ifapp.Game.Scenes"),
                 HarmonyHooks.Handler(typeof(ReplayScreen), nameof(SplashStartPrefix)));
 
             bool wait = HarmonyHooks.Patch(
-                HarmonyHooks.Target("_KG", "get_keepWaiting", "_k"),
+                HarmonyHooks.Target("_jh", "get_keepWaiting", "_k"),
                 HarmonyHooks.Handler(typeof(ReplayScreen), nameof(KeepWaitingPrefix)));
 
             bool encounter = HarmonyHooks.Patch(
-                HarmonyHooks.Target("StoryIdentifier", "_ePA", "ifapp.Game.Data.Story"),
+                HarmonyHooks.Target("StoryIdentifier", "_jCb", "ifapp.Game.Data.Story"),
                 null,
                 HarmonyHooks.Handler(typeof(ReplayScreen), nameof(EncounterComputedPostfix)));
         }
@@ -568,6 +571,9 @@ namespace CustomSong.Replay
 
                 if (scene != _scene) ResultsStarted(scene);
                 if (scene != _scene) return;
+                IntPtr statics = ResultsStatics();
+                if (statics != IntPtr.Zero)
+                    LevelLabel.FitResults(scene, Memory.U16(statics), Memory.U8(statics + 2));
                 CheckShift();
             }
             catch (Exception e)
@@ -578,10 +584,44 @@ namespace CustomSong.Replay
 
         private static void ClickedPrefix(Il2CppObjectBase __instance)
         {
+            CheckRetry(HarmonyHooks.Pointer(__instance));
+        }
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate byte PressFn(IntPtr self, IntPtr hit, IntPtr methodInfo);
+        private static NativeHook<PressFn> _press;
+        private static PressFn _pressTramp;
+
+        private static bool InstallPressHook()
+        {
+            IntPtr target = MethodResolver.ByRuntime("UIButton", "_bgb", "Game.dll", "ifapp.Game.UI.Common");
+            if (target == IntPtr.Zero && GameAssembly.Base != IntPtr.Zero)
+                target = GameAssembly.Base + 0x4337C0;
+            if (target == IntPtr.Zero) return false;
+
+            _press = new NativeHook<PressFn>
+            {
+                Target = target,
+                Detour = (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, byte>)&PressDetour,
+            };
+            if (!_press.Attach()) return false;
+            _pressTramp = _press.Trampoline;
+            return true;
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static byte PressDetour(IntPtr self, IntPtr hit, IntPtr methodInfo)
+        {
+            CheckRetry(self);
+            return _pressTramp != null ? _pressTramp(self, hit, methodInfo) : (byte)0;
+        }
+
+        private static void CheckRetry(IntPtr button)
+        {
             try
             {
                 if (_scene == IntPtr.Zero || _retry == IntPtr.Zero) return;
-                if (HarmonyHooks.Pointer(__instance) != _retry) return;
+                if (button != _retry) return;
                 bool shift = KeyDown(LeftShiftKey) || KeyDown(RightShiftKey);
                 if (!shift || !ReplayCore.HasRecording) return;
                 ReplayCore.Pending = true;

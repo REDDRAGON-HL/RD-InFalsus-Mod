@@ -17,6 +17,28 @@ namespace CustomSong
             }
         }
 
+        internal static int[] Codepoints(byte[] font)
+        {
+            try
+            {
+                var tables = ReadTables(font);
+                if (tables == null) return null;
+                byte[] cmap = Slice(font, tables, Tag("cmap"));
+                if (cmap == null) return null;
+                var map = ReadCmap(cmap);
+                if (map.Count == 0) return null;
+                var points = new int[map.Count];
+                int at = 0;
+                foreach (var pair in map) points[at++] = pair.Key;
+                Array.Sort(points);
+                return points;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
         private sealed class Table
         {
             internal uint Tag;
@@ -26,14 +48,26 @@ namespace CustomSong
 
         private static Dictionary<uint, Table> ReadTables(byte[] font)
         {
+            if (font == null || font.Length < 12) return null;
+            int baseAt = 0;
             uint version = U32(font, 0);
-            if (version != 0x00010000 && version != 0x74727565) return null;
-            int count = U16(font, 4);
+            if (version == 0x74746366)
+            {
+                if (font.Length < 16 || U32(font, 8) == 0) return null;
+                uint first = U32(font, 12);
+                if (first >= font.Length || first + 12 > font.Length) return null;
+                baseAt = (int)first;
+                version = U32(font, baseAt);
+            }
+
+            if (version != 0x00010000 && version != 0x74727565 &&
+                version != 0x4F54544F) return null;
+            int count = U16(font, baseAt + 4);
             var tables = new Dictionary<uint, Table>(count);
 
             for (int i = 0; i < count; i++)
             {
-                int record = 12 + i * 16;
+                int record = baseAt + 12 + i * 16;
                 if (record + 16 > font.Length) return null;
 
                 var table = new Table
@@ -162,7 +196,8 @@ namespace CustomSong
                 if (tag == Tag("head") || tag == Tag("loca") || tag == Tag("glyf") ||
                     tag == Tag("hmtx") || tag == Tag("maxp") || tag == Tag("hhea") ||
                     tag == Tag("cmap") || tag == Tag("vhea") || tag == Tag("vmtx") ||
-                    tag == Tag("DSIG")) continue;
+                    tag == Tag("DSIG") || tag == Tag("HVAR") || tag == Tag("fvar") ||
+                    tag == Tag("gvar") || tag == Tag("STAT") || tag == Tag("avar")) continue;
                 tables[tag] = Slice(baseFont, pair.Value.Offset, pair.Value.Length);
             }
 
@@ -189,14 +224,53 @@ namespace CustomSong
                 int offset = (int)U32(cmap, record + 4);
                 if (offset + 2 > cmap.Length) continue;
                 int format = U16(cmap, offset);
-                if (format == 4 && (platform == 3 && encoding == 1 || platform == 0))
+                if ((format == 4 && (platform == 3 && encoding == 1 || platform == 0)) ||
+                    (format == 12 && (platform == 3 && encoding == 10 || platform == 0)) ||
+                    (format == 6 && (platform == 3 && encoding == 1 || platform == 0)))
                 {
-                    ReadFormat4(cmap, offset, map);
-                    if (map.Count > 0) return map;
+                    if (format == 4) ReadFormat4(cmap, offset, map);
+                    else if (format == 12) ReadFormat12(cmap, offset, map);
+                    else ReadFormat6(cmap, offset, map);
                 }
             }
 
             return map;
+        }
+
+        private static void ReadFormat12(byte[] cmap, int table, Dictionary<int, int> map)
+        {
+            if (table + 16 > cmap.Length) return;
+            long groups = U32(cmap, table + 12);
+            if (groups <= 0 || groups > 4096 || table + 16 + groups * 12 > cmap.Length) return;
+
+            for (int i = 0; i < groups; i++)
+            {
+                int at = table + 16 + i * 12;
+                uint start = U32(cmap, at);
+                uint end = U32(cmap, at + 4);
+                uint gid = U32(cmap, at + 8);
+                if (end < start || end > 0xFFFF) continue;
+                for (uint cp = start; cp <= end; cp++)
+                {
+                    uint id = gid + (cp - start);
+                    if (id != 0 && id <= 0xFFFF && !map.ContainsKey((int)cp))
+                        map[(int)cp] = (int)id;
+                }
+            }
+        }
+
+        private static void ReadFormat6(byte[] cmap, int table, Dictionary<int, int> map)
+        {
+            if (table + 10 > cmap.Length) return;
+            int first = U16(cmap, table + 6);
+            int count = U16(cmap, table + 8);
+            if (count <= 0 || table + 10 + count * 2 > cmap.Length) return;
+
+            for (int i = 0; i < count; i++)
+            {
+                int gid = U16(cmap, table + 10 + i * 2);
+                if (gid != 0) map[first + i] = gid;
+            }
         }
 
         private static void ReadFormat4(byte[] cmap, int table, Dictionary<int, int> map)
@@ -238,54 +312,52 @@ namespace CustomSong
 
         private static byte[] BuildCmap(SortedDictionary<int, int> chars)
         {
-            var pairs = new List<KeyValuePair<int, int>>();
+            var starts = new List<int>();
+            var ends = new List<int>();
+            var gids = new List<int>();
+            bool have = false;
+            int lastCp = 0, lastGid = 0;
             foreach (var pair in chars)
-                if (pair.Key >= 0 && pair.Key < 0xFFFF) pairs.Add(pair);
-            int segments = pairs.Count + 1;
-            int endCodes = 14;
-            int startCodes = endCodes + segments * 2 + 2;
-            int deltas = startCodes + segments * 2;
-            int ranges = deltas + segments * 2;
-            int length = ranges + segments * 2;
-            byte[] table = new byte[length];
-            WriteU16(table, 0, 4);
-            WriteU16(table, 2, (ushort)length);
-            WriteU16(table, 4, 0);
-            WriteU16(table, 6, (ushort)(segments * 2));
-            int power = 1;
-            int selector = 0;
-            while (power * 2 <= segments) { power *= 2; selector++; }
-            WriteU16(table, 8, (ushort)(power * 2));
-            WriteU16(table, 10, (ushort)selector);
-            WriteU16(table, 12, (ushort)(segments * 2 - power * 2));
-
-            for (int i = 0; i < pairs.Count; i++)
             {
-                int cp = pairs[i].Key;
-                int gid = pairs[i].Value;
-                WriteU16(table, endCodes + i * 2, (ushort)cp);
-                WriteU16(table, startCodes + i * 2, (ushort)cp);
-                WriteU16(table, deltas + i * 2, (ushort)((gid - cp) & 0xFFFF));
-                WriteU16(table, ranges + i * 2, 0);
+                if (pair.Key < 0 || pair.Key >= 0xFFFF) continue;
+                int cp = pair.Key, gid = pair.Value;
+                if (have && cp == lastCp + 1 && gid == lastGid + 1)
+                {
+                    ends[ends.Count - 1] = cp;
+                }
+                else
+                {
+                    starts.Add(cp);
+                    ends.Add(cp);
+                    gids.Add(gid);
+                }
+                lastCp = cp;
+                lastGid = gid;
+                have = true;
             }
-
-            int last = pairs.Count;
-            WriteU16(table, endCodes + last * 2, 0xFFFF);
-            WriteU16(table, startCodes + last * 2, 0xFFFF);
-            WriteU16(table, deltas + last * 2, 1);
-            WriteU16(table, ranges + last * 2, 0);
-            WriteU16(table, endCodes + last * 2 + 2, 0);
-            const int subtableOffset = 4 + 2 * 8;
-            byte[] cmap = new byte[subtableOffset + length];
+            if (!have) return null;
+            int groups = starts.Count;
+            int tableLength = 16 + groups * 12;
+            const int subtableOffset = 4 + 1 * 8;
+            byte[] cmap = new byte[subtableOffset + tableLength];
             WriteU16(cmap, 0, 0);
-            WriteU16(cmap, 2, 2);
-            WriteU16(cmap, 4, 0);
-            WriteU16(cmap, 6, 3);
+            WriteU16(cmap, 2, 1);
+            WriteU16(cmap, 4, 3);
+            WriteU16(cmap, 6, 10);
             WriteU32(cmap, 8, subtableOffset);
-            WriteU16(cmap, 12, 3);
-            WriteU16(cmap, 14, 1);
-            WriteU32(cmap, 16, subtableOffset);
-            Array.Copy(table, 0, cmap, subtableOffset, length);
+            int at0 = subtableOffset;
+            WriteU16(cmap, at0, 12);
+            WriteU16(cmap, at0 + 2, 0);
+            WriteU32(cmap, at0 + 4, (uint)tableLength);
+            WriteU32(cmap, at0 + 8, 0);
+            WriteU32(cmap, at0 + 12, (uint)groups);
+            for (int i = 0; i < groups; i++)
+            {
+                int at = at0 + 16 + i * 12;
+                WriteU32(cmap, at, (uint)starts[i]);
+                WriteU32(cmap, at + 4, (uint)ends[i]);
+                WriteU32(cmap, at + 8, (uint)gids[i]);
+            }
             return cmap;
         }
 

@@ -12,14 +12,37 @@ namespace CustomSong
         private static readonly Dictionary<string, IntPtr[]> ByBase =
             new Dictionary<string, IntPtr[]>(StringComparer.Ordinal);
 
+        private static readonly Dictionary<string, IntPtr[]> ByBaseTextures =
+            new Dictionary<string, IntPtr[]>(StringComparer.Ordinal);
+
         private static readonly Dictionary<string, string[]> Paths =
             new Dictionary<string, string[]>(StringComparer.Ordinal);
         private static readonly HashSet<string> Imported = new HashSet<string>(StringComparer.Ordinal);
         internal static string PlayingBase;
         internal static int PlayingDifficulty = -1;
-        private static IntPtr _armed;
-        private static IntPtr _armedMaterial;
-        private static bool _armedBackground;
+        internal static IntPtr ChartTextture;
+        internal static IntPtr ChartGuid;
+
+        private static readonly Dictionary<string, string> TexttureFiles =
+            new Dictionary<string, string>(StringComparer.Ordinal);
+
+        internal static string PathOfTextture(IntPtr texture)
+        {
+            if (texture == IntPtr.Zero) return null;
+            return TexttureFiles.TryGetValue($"{texture.ToInt64()}", out string path) ? path : null;
+        }
+
+        internal static string ChartImagePath;
+
+        private sealed class PendingLoad
+        {
+            internal IntPtr Reference;
+            internal IntPtr Value;
+            internal bool Background;
+            internal bool Textture;
+        }
+
+        private static readonly List<PendingLoad> PendingLoads = new List<PendingLoad>();
 
         internal static void WarmAll()
         {
@@ -68,9 +91,13 @@ namespace CustomSong
         internal static void Reset()
         {
             ByBase.Clear();
+            ByBaseTextures.Clear();
             Paths.Clear();
             Imported.Clear();
             ChartArrays.Clear();
+            TexttureFiles.Clear();
+            ChartTextture = IntPtr.Zero;
+            ChartImagePath = null;
             _warming = 0;
             Disarm();
         }
@@ -186,6 +213,7 @@ namespace CustomSong
             Imported.Add(info.BaseName);
             Paths[info.BaseName] = info.JacketPaths;
             ByBase.Remove(info.BaseName);
+            ByBaseTextures.Remove(info.BaseName);
 
             for (int d = 0; d < ChartInfo.Difficulties; d++)
             {
@@ -196,6 +224,109 @@ namespace CustomSong
             }
 
             return true;
+        }
+
+        internal static bool FindTextture(IntPtr songInfo, out IntPtr texture)
+        {
+            texture = IntPtr.Zero;
+            string baseName = NameOf(songInfo);
+            if (baseName == null) return false;
+            IntPtr[] textures = Texttures(baseName);
+            if (textures != null)
+            {
+                texture = At(textures, CurrentSong.Difficulty());
+                if (texture != IntPtr.Zero) return true;
+            }
+
+            return false;
+        }
+
+        internal static bool FindByChartTextture(IntPtr chartInfo, out IntPtr texture)
+        {
+            texture = IntPtr.Zero;
+            if (!Memory.LooksLikeObject(chartInfo)) return false;
+
+            foreach ((IntPtr charts, ChartInfo info) in ChartArrays)
+            {
+                IntPtr first = charts + Offsets.Runtime.ArrayDataOffset;
+                for (int d = 0; d < ChartInfo.Difficulties; d++)
+                {
+                    if (first + d * ChartInfoSize != chartInfo) continue;
+                    IntPtr[] byDifficulty = Texttures(info.BaseName);
+                    if (byDifficulty == null) return false;
+                    texture = At(byDifficulty, d);
+                    if (texture == IntPtr.Zero) return false;
+                    ChartImagePath = Paths.TryGetValue(info.BaseName, out string[] chartPaths) &&
+                                     d < chartPaths.Length ? chartPaths[d] : null;
+                    return true;
+                }
+            }
+
+            string id = Memory.Text(Memory.Ptr(chartInfo), 128);
+            if (id == null) return false;
+            if (!Offsets.Ready) return false;
+            int at = SongCatalog.DifficultyIndexOf(Memory.U8(chartInfo + Offsets.Chart.Difficulty));
+            if (at < 0) return false;
+
+            if (PlayingBase != null && SongCatalog.TryByName(PlayingBase, out ChartInfo playing) &&
+                playing.ChartNames != null && at < playing.ChartNames.Length &&
+                string.Equals(playing.ChartNames[at], id, StringComparison.Ordinal))
+            {
+                IntPtr[] byName = Texttures(playing.BaseName);
+                if (byName != null)
+                {
+                    texture = At(byName, at);
+                    if (texture != IntPtr.Zero)
+                    {
+                        ChartImagePath = Paths.TryGetValue(playing.BaseName, out string[] playingPaths) &&
+                                         at < playingPaths.Length ? playingPaths[at] : null;
+                        return true;
+                    }
+                }
+            }
+
+            if (!CurrentSong.TryReadSong(out IntPtr playingSong)) return false;
+            if (!SongCatalog.ById.TryGetValue(Memory.U16(playingSong + Offsets.Song.Id), out ChartInfo owner))
+                return false;
+            if (owner.ChartNames[at] != id) return false;
+            IntPtr[] ownerTextures = Texttures(owner.BaseName);
+            if (ownerTextures == null) return false;
+            texture = At(ownerTextures, at);
+            if (texture == IntPtr.Zero) return false;
+            ChartImagePath = Paths.TryGetValue(owner.BaseName, out string[] ownerPaths) &&
+                             at < ownerPaths.Length ? ownerPaths[at] : null;
+            return true;
+        }
+
+        private static IntPtr[] Texttures(string baseName)
+        {
+            if (ByBaseTextures.TryGetValue(baseName, out IntPtr[] built)) return built;
+            if (!Paths.TryGetValue(baseName, out string[] paths)) return null;
+            var textures = new IntPtr[ChartInfo.Difficulties];
+            var made = new Dictionary<string, IntPtr>(StringComparer.Ordinal);
+
+            for (int d = 0; d < textures.Length; d++)
+            {
+                string path = paths[d];
+                if (path == null) continue;
+
+                if (!made.TryGetValue(path, out IntPtr texture))
+                {
+                    texture = JacketFactory.Textture(path, out string why);
+                    made[path] = texture;
+                    if (texture != IntPtr.Zero) TexttureFiles[$"{texture.ToInt64()}"] = path;
+                    if (texture == IntPtr.Zero)
+                    {
+                        ModLog.Warn($"jacket texture '{System.IO.Path.GetFileName(path)}' could not be " +
+                                    "built: " + why);
+                    }
+                }
+
+                textures[d] = texture;
+            }
+
+            ByBaseTextures[baseName] = textures;
+            return textures;
         }
 
         private static IntPtr[] Materials(string baseName)
@@ -268,30 +399,80 @@ namespace CustomSong
             return false;
         }
 
-        internal static void Arm(IntPtr reference, IntPtr material, bool background)
+        internal static void Arm(IntPtr reference, IntPtr material, bool background, bool textture = false)
         {
-            _armed = reference;
-            _armedMaterial = material;
-            _armedBackground = background;
+            if (reference == IntPtr.Zero) return;
+
+            for (int i = PendingLoads.Count - 1; i >= 0; i--)
+                if (PendingLoads[i].Reference == reference) PendingLoads.RemoveAt(i);
+            if (PendingLoads.Count >= 32) PendingLoads.RemoveAt(0);
+            PendingLoads.Add(new PendingLoad
+            {
+                Reference = reference,
+                Value = material,
+                Background = background,
+                Textture = textture,
+            });
         }
 
-        internal static void Disarm()
+        internal static void Disarm() => PendingLoads.Clear();
+
+        internal static void Disarm(IntPtr reference)
         {
-            _armed = IntPtr.Zero;
-            _armedMaterial = IntPtr.Zero;
-            _armedBackground = false;
+            if (reference == IntPtr.Zero)
+            {
+                PendingLoads.Clear();
+                return;
+            }
+
+            for (int i = PendingLoads.Count - 1; i >= 0; i--)
+                if (PendingLoads[i].Reference == reference) PendingLoads.RemoveAt(i);
         }
+
+        private static bool _saidClaimMiss;
+        private static int _claimsSaid;
+
+        internal static bool Lookup(IntPtr reference, out IntPtr value)
+        {
+            value = IntPtr.Zero;
+            if (reference == IntPtr.Zero) return false;
+
+            for (int i = PendingLoads.Count - 1; i >= 0; i--)
+            {
+                if (PendingLoads[i].Reference != reference || !PendingLoads[i].Textture) continue;
+                value = PendingLoads[i].Value;
+                return true;
+            }
+            return false;
+        }
+
+        internal static int PendingCount => PendingLoads.Count;
 
         internal static bool TryClaim(IntPtr reference, out IntPtr material, out bool background)
         {
             material = IntPtr.Zero;
             background = false;
-            if (_armed == IntPtr.Zero || reference != _armed) return false;
-            material = _armedMaterial;
-            background = _armedBackground;
-            Disarm();
-            Claimed++;
-            return true;
+
+            for (int i = 0; i < PendingLoads.Count; i++)
+            {
+                if (PendingLoads[i].Reference != reference) continue;
+                material = PendingLoads[i].Value;
+                background = PendingLoads[i].Background;
+                PendingLoads.RemoveAt(i);
+                Claimed++;
+                if (_claimsSaid < 6)
+                {
+                    _claimsSaid++;
+                }
+                return true;
+            }
+
+            if (PendingLoads.Count > 0 && !_saidClaimMiss)
+            {
+                _saidClaimMiss = true;
+            }
+
+            return false;
         }
     }
 }

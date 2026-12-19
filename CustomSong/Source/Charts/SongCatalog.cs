@@ -72,6 +72,8 @@ namespace CustomSong
         private static int SongInfoArtistReading => Offsets.Song.ArtistReading;
         private static int SongInfoRewardStyle => Offsets.Song.RewardStyle;
         private static int SongInfoCopyright => Offsets.Song.Copyright;
+        private static int SongInfoIsDiveRecord => Offsets.Song.IsDiveRecord;
+        private static int SongInfoDiveRecordIndex => Offsets.Song.DiveRecordIndex;
         private const int RewardStyleSupress = 0;
         private static int ChartInfoSize => Offsets.Chart.Size;
         private static int ChartInfoId => Offsets.Chart.Id;
@@ -132,6 +134,34 @@ namespace CustomSong
             return -1;
         }
 
+        internal static byte PlayableFlag(ushort songId, byte wanted)
+        {
+            if (!ById.TryGetValue(songId, out ChartInfo info)) return wanted;
+            int index = DifficultyIndexOf(wanted);
+            if (index < 0 || index >= info.NoChart.Length || !info.NoChart[index]) return wanted;
+
+            for (int d = DifficultyFlags.Length - 1; d >= 0; d--)
+                if (d < info.NoChart.Length && !info.NoChart[d]) return DifficultyFlags[d];
+            return wanted;
+        }
+
+        internal static byte FlagOf(int index) =>
+            index >= 0 && index < DifficultyFlags.Length ? DifficultyFlags[index] : (byte)0;
+
+        internal static string IllistratorOf(ushort songId, int difficulty)
+        {
+            if (!ById.TryGetValue(songId, out ChartInfo info)) return null;
+            string[] slots = difficulty >= 0 && info.IllustratorSets != null &&
+                             difficulty < info.IllustratorSets.Length
+                ? info.IllustratorSets[difficulty]
+                : info.IllustratorLanguages;
+            if (slots == null) return null;
+            int language = PackText.Language();
+            if (language < 0 || language >= slots.Length) language = ChartPack.FallbackLanguage;
+            string value = slots[language];
+            return string.IsNullOrWhiteSpace(value) ? null : value;
+        }
+
         private static int _songDataField = int.MinValue;
         private static int _packDataField = int.MinValue;
         private static bool _unusable;
@@ -149,8 +179,8 @@ namespace CustomSong
 
             if (_songDataField == int.MinValue)
             {
-                _songDataField = FieldResolver.Field("DataAccess", "_JAb");
-                _packDataField = FieldResolver.Field("DataAccess", "_lAb");
+                _songDataField = FieldResolver.Field("DataAccess", "_iKb");
+                _packDataField = FieldResolver.Field("DataAccess", "_JKb");
             }
 
             if (_songDataField < 0 || _packDataField < 0)
@@ -370,7 +400,9 @@ namespace CustomSong
 
                     if (SongInfoCopyright >= 0)
                         Memory.WritePtr(slot + SongInfoCopyright, Str(chart.Copyright ?? string.Empty));
-                    IntPtr chartInfos = BuildCharts(chartTemplate, chart);
+                    if (SongInfoIsDiveRecord >= 0) Memory.WriteU8(slot + SongInfoIsDiveRecord, 0);
+                    if (SongInfoDiveRecordIndex >= 0) Memory.WriteI32(slot + SongInfoDiveRecordIndex, 0);
+                    IntPtr chartInfos = BuildCharts(chartTemplate, titleTemplate, chart);
                     Memory.WritePtr(slot + SongInfoCharts, chartInfos);
                     JacketCatalog.RegisterCharts(chartInfos, chart);
                     WriteSongId(songIds, i, (ushort)id);
@@ -509,6 +541,21 @@ namespace CustomSong
             WritePreview(slot, window);
         }
 
+        internal static IntPtr LiveSongOf(IntPtr songInfo)
+        {
+            if (!Memory.LooksLikeObject(songInfo) || !Offsets.Ready) return songInfo;
+            ushort id = Memory.U16(songInfo + SongInfoId);
+            if (!TryGetAssets(out IntPtr songData, out IntPtr _)) return songInfo;
+            IntPtr songs = Memory.Ptr(songData + SongDataAllSongs);
+            if (!Memory.LooksLikeObject(songs) || SongInfoSize <= 0) return songInfo;
+            int count = Memory.I32(songs + Offsets.Runtime.ArrayLength);
+            if (id >= count) return songInfo;
+            long bytes = Memory.ArrayBytes(songs);
+            if (bytes > 0 && (long)(id + 1) * SongInfoSize > bytes) return songInfo;
+            IntPtr slot = songs + Offsets.Runtime.ArrayDataOffset + id * SongInfoSize;
+            return Memory.U16(slot + SongInfoId) == id ? slot : songInfo;
+        }
+
         internal static void ApplyPreviewTo(IntPtr songInfo, int difficulty)
         {
             if (songInfo == IntPtr.Zero || difficulty < 0 || !Offsets.Ready) return;
@@ -535,7 +582,7 @@ namespace CustomSong
             IntPtr klass = FieldResolver.ClassPointer("SongData");
             if (klass == IntPtr.Zero) { ModLog.Error("SongData could not be found; the new songs will not show"); return; }
 
-            IntPtr method = Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(klass, "_yOA", 0);
+            IntPtr method = Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(klass, "_ccb", 0);
             if (method == IntPtr.Zero)
             {
                 ModLog.Error("SongData._yOA could not be found; the new songs will not show");
@@ -594,7 +641,7 @@ namespace CustomSong
             }
         }
 
-        private static IntPtr BuildCharts(IntPtr template, ChartInfo info)
+        private static IntPtr BuildCharts(IntPtr template, IntPtr titleTemplate, ChartInfo info)
         {
             IntPtr array = NewArray(template, ChartInfo.Difficulties);
             if (array == IntPtr.Zero) return IntPtr.Zero;
@@ -618,7 +665,10 @@ namespace CustomSong
                     Memory.WriteU8(slot + ChartInfoDifficulty, DifficultyFlags[d]);
                 }
 
-                Memory.WritePtr(slot + ChartInfoDesigner, Str(info.Charters[d] ?? string.Empty));
+                string designer = info.Charters[d] ?? string.Empty;
+                Memory.WritePtr(slot + ChartInfoDesigner,
+                                BuildReadings(titleTemplate,
+                                    new[] { designer, designer, designer, designer, designer }));
                 Memory.WritePtr(slot + ChartInfoJacketDesigner, Str(Illustrators(info, d)[0]));
                 int? level = info.Level[d];
                 Memory.WriteI32(slot + ChartInfoRating, level ?? 0);

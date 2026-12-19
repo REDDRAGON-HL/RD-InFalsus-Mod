@@ -15,12 +15,18 @@ namespace CustomSong
         private static MusicPauseFn _musicPauseTramp;
         private static NativeHook<MusicResumeFn> _musicResume;
         private static MusicResumeFn _musicResumeTramp;
+        private const bool Enabled = false;
 
         private static bool InstallPause()
         {
-            IntPtr pause = MethodResolver.ByName("_Dg", "_hiA");
+            if (!Enabled)
+            {
+                return false;
+            }
+
+            IntPtr pause = MethodResolver.ByName("_eh", "_zuA");
             if (pause == IntPtr.Zero) return false;
-            IntPtr resume = MethodResolver.ByName("_Dg", "_KiA");
+            IntPtr resume = MethodResolver.ByName("_eh", "_CUA");
             if (resume == IntPtr.Zero) return false;
             byte[] pausePrologue = Prologue(pause);
             _musicPause = new NativeHook<MusicPauseFn>

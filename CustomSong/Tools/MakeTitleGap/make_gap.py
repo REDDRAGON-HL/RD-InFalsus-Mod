@@ -4,7 +4,8 @@
 # simplified Chinese and a few symbols. `SongFont` reads `vivoSans-Regular`/`DemiBold` from the
 # game at run time and `FontMerge` appends this patch, so the merged face covers:
 #   * every character `ShinGo` itself has (official text never loses a glyph),
-#   * every non-ASCII character the current `Charts/` uses (the custom titles),
+#   * every non-ASCII character the current `Charts/` uses (the custom titles and `sp` labels),
+#   * every character the previous patch already carried (re-running only adds),
 #   * everything `vivoSans` already has.
 # The patch is only a few kilobytes; the fonts are not embedded.
 #
@@ -30,8 +31,25 @@ from fontTools.ttLib import TTFont
 GAME = os.path.join('D:' + os.sep, 'Steam', 'steamapps', 'common', 'In Falsus')
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.normpath(os.path.join(HERE, '..', '..', 'Source', 'Fonts', 'TitleGap.ttf'))
+WINDOWS_FONTS = os.path.join('C:' + os.sep, 'WINDOWS', 'Fonts')
+RESOURCE_FONTS = os.path.join(HERE, '..', '..', '..', 'Resource', 'output', 'fonts')
 
 FONT_BUNDLE = '9cbafa976ea24f6234c4b1f4a1a5a70a.bundle'
+
+
+def strip_var(data):
+    """Drops the variable-font tables fontTools cannot decompile (1.5's SC faces carry them)."""
+    if len(data) < 12 or data[:4] != b'\x00\x01\x00\x00':
+        return data
+    buf = bytearray(data)
+    count = (buf[4] << 8) | buf[5]
+    for i in range(count):
+        rec = 12 + i * 16
+        tag = bytes(buf[rec:rec + 4])
+        if tag in (b'HVAR', b'fvar', b'gvar', b'STAT', b'avar'):
+            for k in range(4):
+                buf[rec + k] = 0x58      # an unknown four-byt tag fontTools ignores
+    return bytes(buf)
 
 
 def game_fonts():
@@ -49,7 +67,8 @@ def game_fonts():
         except Exception:
             continue
         identifier = data.get('Identifier')
-        if identifier in ('vivoSans-Regular', 'vivoSans-DemiBold'):
+        if identifier in ('vivoSans-Regular', 'vivoSans-DemiBold',
+                          'vivoSansSCVF-partial400', 'vivoSansSCVF-partial600'):
             raw[identifier] = bytes(data['RawBytes'])
         elif identifier and 'ShinGo' in identifier:
             shin |= set(TTFont(io.BytesIO(bytes(data['RawBytes'])), lazy=True).getBestCmap())
@@ -62,9 +81,32 @@ def game_fonts():
         if getattr(data, 'm_Name', '') == 'NewClear-mincho':
             raw['NewClear-mincho'] = bytes(data.m_FontData)
 
-    for key in ('vivoSans-Regular', 'NewClear-mincho'):
-        if key not in raw:
-            sys.exit('missing game font: ' + key)
+    # 1.5 uses the SC variable faces (`vivoSansSCVF-partial400/600`); prefer them over the old
+    # exact faces, and fall back to the extracted copies in Resource when the bundle has none.
+    wanted = (
+        ('vivoSans-Regular', ('vivoSansSCVF-partial400', 'vivoSans-Regular'),
+         ('vivoSansSCVF-partial400.ttf', 'vivoSans-Regular.ttf')),
+        ('vivoSans-DemiBold', ('vivoSansSCVF-partial600', 'vivoSans-DemiBold'),
+         ('vivoSansSCVF-partial600.ttf', 'vivoSans-DemiBold.ttf')),
+        ('NewClear-mincho', (), ('NewClear-mincho.ttf',)),
+    )
+    for target, names, locals in wanted:
+        chosen = None
+        for name in names:
+            if name in raw:
+                chosen = raw[name]
+                break
+        if chosen is None:
+            for fileName in locals:
+                local = os.path.join(RESOURCE_FONTS, fileName)
+                if os.path.exists(local):
+                    chosen = open(local, 'rb').read()
+                    break
+        if chosen is None:
+            sys.exit('missing game font: ' + target)
+        raw[target] = chosen
+    raw['vivoSans-Regular'] = strip_var(raw['vivoSans-Regular'])
+    raw['vivoSans-DemiBold'] = strip_var(raw['vivoSans-DemiBold'])
     return raw, shin
 
 
@@ -92,7 +134,24 @@ def custom_characters():
     return chars
 
 
-def merge(base_bytes, source_bytes):
+def existing():
+    """The glyphs already in the patch, so a re-run only ever adds characters.
+
+    `custom_characters()` only sees the charts that happen to be on this machine now; a pack
+    that has since been deleted (or never was here) still exists on players' disks. Rebuilding
+    from the current folder alone would silently drop its characters — the `ö` and `熊` the
+    previous patch carried came from charts that are no longer in `Charts/`.
+    """
+    if not os.path.exists(OUT):
+        return set()
+
+    try:
+        return set(TTFont(OUT, lazy=True).getBestCmap())
+    except Exception:
+        return set()
+
+
+def merge(base_bytes, source_bytes, wanted=None):
     base = TTFont(io.BytesIO(base_bytes))
     source = TTFont(io.BytesIO(source_bytes))
     scale = base['head'].unitsPerEm / source['head'].unitsPerEm
@@ -113,6 +172,8 @@ def merge(base_bytes, source_bytes):
 
     added = []
     for codepoint, glyph_name in sorted(source_cmap.items()):
+        if wanted is not None and codepoint not in wanted:
+            continue
         if codepoint in base_cmap or codepoint > 0xFFFF or glyph_name not in source_glyf:
             continue
 
@@ -142,7 +203,7 @@ def merge(base_bytes, source_bytes):
     for table in base['cmap'].tables:
         if table.format == 4:
             table.cmap = dict(base_cmap)
-    for tag in ('vhea', 'vmtx'):
+    for tag in ('vhea', 'vmtx', 'XXXX'):
         if tag in base:
             del base[tag]
 
@@ -158,10 +219,37 @@ def main():
     merged, _ = merge(raw['vivoSans-Regular'], raw['NewClear-mincho'])
     merged_map = set(TTFont(io.BytesIO(merged), lazy=True).getBestCmap())
 
-    need = (shin | custom_characters()) - vivo
-    need = {cp for cp in need if cp in merged_map}
+    need = (shin | custom_characters() | existing()) - vivo
     need = {cp for cp in need
             if not (0x1100 <= cp <= 0x11FF or 0x3130 <= cp <= 0x318F or 0xAC00 <= cp <= 0xD7A3)}
+
+    # The game's own faces (vivoSans + NewClear-mincho) do not carry every symbol a custom
+    # title uses. Take the remaining few from the previous version's faces first, then from the
+    # local faces the layer fonts fall back to (U+200E/U+22AC are in no game font at all).
+    extras = (os.path.join(RESOURCE_FONTS, 'vivoSans-Regular.ttf'),
+              os.path.join(RESOURCE_FONTS, 'vivoSans-DemiBold.ttf'),
+              os.path.join(WINDOWS_FONTS, 'tahoma.ttf'),
+              os.path.join(WINDOWS_FONTS, 'segoeui.ttf'),
+              os.path.join(WINDOWS_FONTS, 'seguisym.ttf'),
+              os.path.join(WINDOWS_FONTS, 'Deng.ttf'))
+    for path in extras:
+        missing = need - merged_map
+        if not missing:
+            break
+        if not os.path.exists(path):
+            continue
+        try:
+            extra = open(path, 'rb').read()
+            extra_map = set(TTFont(io.BytesIO(extra), lazy=True).getBestCmap())
+        except Exception:
+            continue
+        take = missing & extra_map
+        if not take:
+            continue
+        merged, _ = merge(merged, extra, wanted=take)
+        merged_map = set(TTFont(io.BytesIO(merged), lazy=True).getBestCmap())
+
+    need = {cp for cp in need if cp in merged_map}
 
     font = TTFont(io.BytesIO(merged))
     options = subset.Options()
@@ -184,7 +272,7 @@ def main():
 
     print('TitleGap.ttf: %d glyphs, %d bytes: %s' %
           (TTFont(io.BytesIO(data))['maxp'].numGlyphs, len(data),
-           ''.join(chr(cp) for cp in sorted(need))))
+           ' '.join('U+%04X' % cp for cp in sorted(need))))
 
 
 main()

@@ -18,7 +18,7 @@ namespace CustomSong
 
         private static bool InstallPlayGate()
         {
-            IntPtr target = MethodResolver.ByRuntime("SongSelectScene", "_sN", "Game.dll", "ifapp.Game.Scenes");
+            IntPtr target = MethodResolver.ByRuntime("SongSelectScene", "_ym", "Game.dll", "ifapp.Game.Scenes");
             if (target == IntPtr.Zero)
             {
                 ModLog.Warn("SongSelectScene._sN could not be resolved; whether a song may be " +
@@ -78,7 +78,7 @@ namespace CustomSong
         {
             if (SceneSwitchWait == IntPtr.Zero) return null;
             if (SceneSwitchWaitName != "_Ig") return SceneSwitchWaitName;
-            if (_igDoneByte == int.MinValue) _igDoneByte = FieldResolver.Field("_Ig", "_TwA");
+            if (_igDoneByte == int.MinValue) _igDoneByte = FieldResolver.Field("_jh", "_bgb");
             if (_igDoneByte < 0) return SceneSwitchWaitName;
             return $"_Ig/+0x{_igDoneByte:X}={Memory.U8(SceneSwitchWait + _igDoneByte)}";
         }

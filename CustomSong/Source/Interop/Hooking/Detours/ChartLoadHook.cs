@@ -13,7 +13,7 @@ namespace CustomSong
 
         private static bool InstallChartLoad()
         {
-            IntPtr target = MethodResolver.ByName("_s", "_VA");
+            IntPtr target = MethodResolver.ByName("_q", "_TA");
             if (target == IntPtr.Zero) return false;
             byte[] prologue = Prologue(target);
             _va = new NativeHook<VaFn>

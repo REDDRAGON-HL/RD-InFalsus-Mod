@@ -9,6 +9,7 @@ namespace CustomSong.Auto
         private bool _held;
         private ChartNote[] _bars = Array.Empty<ChartNote>();
         private int _revision = -1;
+        private const double AimAfterMs = 50.0;
 
         internal void AimAtBar(Chart chart, double nowMs)
         {
@@ -18,17 +19,32 @@ namespace CustomSong.Auto
                 _bars = Bars(chart.Notes);
             }
 
+            int lastStarted = -1;
+
             for (int i = 0; i < _bars.Length; i++)
             {
                 ChartNote bar = _bars[i];
-                if (bar.StartMs > nowMs) return;
-                if (bar.EndMs < nowMs) continue;
-                float x = BarGeometry.CurrentCentreX(bar, nowMs);
-                if (float.IsNaN(x)) return;
-                _x = Clamp(x);
-                _held = true;
-                return;
+                if (bar.StartMs > nowMs) break;
+
+                if (bar.EndMs >= nowMs)
+                {
+                    Aim(bar, nowMs);
+                    return;
+                }
+
+                lastStarted = i;
             }
+
+            if (lastStarted >= 0 && nowMs - _bars[lastStarted].EndMs <= AimAfterMs)
+                Aim(_bars[lastStarted], nowMs);
+        }
+
+        private void Aim(ChartNote bar, double nowMs)
+        {
+            float x = BarGeometry.CurrentCentreX(bar, nowMs);
+            if (float.IsNaN(x)) return;
+            _x = Clamp(x);
+            _held = true;
         }
 
         private static ChartNote[] Bars(ChartNote[] notes)

@@ -1,4 +1,4 @@
-﻿extern alias UnityEngineCore;
+extern alias UnityEngineCore;
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -12,7 +12,9 @@ namespace CustomSong.Auto
     {
         private static bool Faulted;
         internal static int Faults;
-        internal static bool Writing => AutoSwitch.On && !Faulted && !ReplayCore.Playing;
+
+        internal static bool Writing =>
+            (AutoSwitch.On || LatencyCalibration.ForcedAuto) && !Faulted && !ReplayCore.Playing;
         private static bool _asked;
 
         private delegate byte NzFn(IntPtr self, IntPtr noteDict, IntPtr note, byte cursorOnNote,
@@ -40,24 +42,24 @@ namespace CustomSong.Auto
             void Count(bool ok) { attempted++; if (ok) installed++; }
 
             Count(HarmonyHooks.Patch(
-                HarmonyHooks.Target("_VD", "_Oz", "_E"),
+                HarmonyHooks.Target("_lD", "_BY", "_d"),
                 HarmonyHooks.Handler(typeof(AutoHooks), nameof(OzPrefix)),
                 HarmonyHooks.Handler(typeof(AutoHooks), nameof(OzPostfix))));
 
             Count(HarmonyHooks.Patch(
-                HarmonyHooks.Target("_VD", "_Qz", "_E"),
+                HarmonyHooks.Target("_lD", "_DY", "_d"),
                 HarmonyHooks.Handler(typeof(AutoHooks), nameof(QzPrefix))));
 
-            Count(Attach(ref _nz, "_VD", "_nz", "_E", 0x5F7A90,
+            Count(Attach(ref _nz, "_lD", "_aY", "_d", 0x51ADE0,
                          (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, IntPtr, IntPtr, byte, IntPtr, IntPtr, byte>)&NzDetour,
                          out _nzTramp));
-            Count(Attach(ref _ozTimer, "_VD", "_oz", "_E", 0x5F7DE0,
+            Count(Attach(ref _ozTimer, "_lD", "_bY", "_d", 0x51B120,
                          (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, double, byte, IntPtr, void>)&OzTimerDetour,
                          out _ozTimerTramp));
-            Count(Attach(ref _hb, "LogicalNotePlayer", "_hb", "ifapp.Game", 0x52FC80,
+            Count(Attach(ref _hb, "LogicalNotePlayer", "_qb", "ifapp.Game", 0x454730,
                          (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, double, double, double, IntPtr, double, void>)&HbDetour,
                          out _hbTramp));
-            Count(Attach(ref _trackOnEnable, "Track", "OnEnable", "ifapp.Game.Scenes.Game", 0x66EBC0,
+            Count(Attach(ref _trackOnEnable, "Track", "OnEnable", "ifapp.Game.Scenes.Game", 0x5909F0,
                          (IntPtr)(delegate* unmanaged[Cdecl]<IntPtr, void>)&TrackOnEnableDetour,
                          out _trackOnEnableTramp));
 
@@ -67,7 +69,7 @@ namespace CustomSong.Auto
                 HarmonyHooks.Handler(typeof(AutoHooks), nameof(UpdatePostfix))));
 
             Count(HarmonyHooks.Patch(
-                HarmonyHooks.Target("HoldNoteV2", "_cZ", "ifapp.Game.Scenes.Game"),
+                HarmonyHooks.Target("HoldNoteV2", "_PY", "ifapp.Game.Scenes.Game"),
                 finalizer: HarmonyHooks.Handler(typeof(AutoHooks), nameof(HoldFinalizer))));
             ModLog.Load($"autoplay: {installed}/{attempted} hooks installed");
             if (installed < attempted)
@@ -121,6 +123,7 @@ namespace CustomSong.Auto
         {
             Hooks.Alive("_VD._Oz");
             IntPtr self = HarmonyHooks.Pointer(__instance);
+            LatencyCalibration.Tick(self);
 
             try
             {
@@ -279,9 +282,9 @@ namespace CustomSong.Auto
 
             if (_keyIndicator == IntPtr.Zero && !_keyIndicatorMissing)
             {
-                _keyIndicator = MethodResolver.ByName("Track", "_GBA");
+                _keyIndicator = MethodResolver.ByName("Track", "_UAA");
                 if (_keyIndicator == IntPtr.Zero && GameAssembly.Base != IntPtr.Zero)
-                    _keyIndicator = GameAssembly.Base + 0x674E20;
+                    _keyIndicator = GameAssembly.Base + 0x596710;
 
                 if (_keyIndicator == IntPtr.Zero)
                 {

@@ -20,6 +20,7 @@ namespace CustomSong.Auto
         private readonly HashSet<long> _pressed = new HashSet<long>();
         private int _next;
         private int _revision = -1;
+        private int _flagReports;
         internal long Presses;
 
         internal Floor(Chart chart, Floor previous)
@@ -69,7 +70,61 @@ namespace CustomSong.Auto
             }
 
             Release(lanes, nowMs);
-            if (_chart.Loaded) Press(lanes, nowMs);
+
+            if (_chart.Loaded)
+            {
+                Press(lanes, nowMs);
+                KeepHolds(lanes, nowMs);
+                ClearEarlyFlags(AutoSong.Current.Engine, nowMs);
+            }
+        }
+
+        private void KeepHolds(IntPtr lanes, double nowMs)
+        {
+            ChartNote[] notes = _chart.Notes;
+            for (int i = 0; i < notes.Length; i++)
+            {
+                ChartNote note = notes[i];
+                if (note.StartMs > nowMs) break;
+                if (!note.IsHold) continue;
+                if (note.EndMs + HoldSlackMs < nowMs) continue;
+                if (note.Side < AutoOffsets.Plane.Main || note.Side > AutoOffsets.Plane.Space) continue;
+                if (note.Address == IntPtr.Zero || !AutoMemory.LooksLikeNote(note.Address)) continue;
+                if (Memory.U8(note.Address + AutoOffsets.Note.Finished) != 0) continue;
+                if (!_chart.Records.TryGetValue(note.NoteId, out Chart.RecordRange records)) continue;
+                if (Memory.U8(records.First + AutoOffsets.JudgementRecord.Judged) == 0) continue;
+                int lane = Math.Max(0, Math.Min(AutoOffsets.Plane.LaneCount - 1, note.LaneFirst));
+                double release = note.EndMs + HoldSlackMs;
+                if (release > _releaseAtMs[lane]) _releaseAtMs[lane] = release;
+                _pressed.Add(note.NoteId);
+                IntPtr e = AutoMemory.Lane(lanes, lane);
+                *(byte*)(e + AutoOffsets.InputLane.Held) = 1;
+            }
+        }
+
+        private void ClearEarlyFlags(IntPtr engine, double nowMs)
+        {
+            if (!Memory.LooksLikeObject(engine)) return;
+            IntPtr table = Memory.Ptr(engine + AutoOffsets.Engine.NoteFlags);
+            if (!Memory.LooksLikeObject(table)) return;
+            int len = Memory.I32(table + AutoOffsets.Runtime.ListSize);
+            ChartNote[] notes = _chart.Notes;
+            for (int i = 0; i < notes.Length; i++)
+            {
+                ChartNote note = notes[i];
+                if (note.StartMs > nowMs) break;
+                if (!note.IsHold) continue;
+                if (note.EndMs + HoldSlackMs < nowMs) continue;
+                if (note.Side < AutoOffsets.Plane.Main || note.Side > AutoOffsets.Plane.Space) continue;
+                if (note.NoteId < 0 || note.NoteId >= len) continue;
+                IntPtr at = table + AutoOffsets.Runtime.ArrayDataOffset + (int)note.NoteId;
+                byte flags = Memory.U8(at);
+                if ((flags & 2) == 0) continue;
+                Memory.WriteU8(at, (byte)(flags & ~2));
+                if (_flagReports++ < 12)
+                {
+                }
+            }
         }
 
         internal void MarkPressed(long id) => _pressed.Add(id);

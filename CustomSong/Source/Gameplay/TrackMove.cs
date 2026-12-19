@@ -7,8 +7,8 @@ namespace CustomSong
 {
     internal static class TrackMove
     {
-        private const int TrackMasterScene = 0xD8;
-        private const int TrackNotesContainer = 0x1F0;
+        private const int TrackMasterScene = 0x100;
+        private const int TrackNotesContainer = 0x218;
         private const float YawSign = -1f;
         private const float PitchSign = 1f;
         private const float RollSign = 1f;

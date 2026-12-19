@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using CustomSong.Auto;
 
 namespace CustomSong.Replay
@@ -23,6 +23,7 @@ namespace CustomSong.Replay
             ReplayData data = Data;
             _player = null;
             _faulted = false;
+
             if (Pending && data != null && data.Recorded > 0)
             {
                 Pending = false;
@@ -71,10 +72,19 @@ namespace CustomSong.Replay
                             return;
                         }
 
+                        if (!Data.Matches(song.Chart))
+                        {
+                                ModLog.WarnRelease($"replay: this recording is for a different chart " +
+                                                   $"(recording {Data.NoteCount} notes, " +
+                                                   $"this chart {song.Chart.Notes.Length}); " +
+                                                   "only the notes that line up will be played");
+                        }
+
                         _player = new ReplayPlayer(song.Chart, Data);
                     }
 
                     _player.Frame(engine, seconds, chartMs);
+
                     return;
                 }
 
@@ -171,10 +181,6 @@ namespace CustomSong.Replay
 
         internal static void OnTransition(string from, string to)
         {
-            if (Playing || Ran || Pending)
-                {
-                }
-
             if (from == "GameScene" && to == "ResultsScene")
             {
                 _toResults = true;
@@ -216,10 +222,6 @@ namespace CustomSong.Replay
         }
         private static void OnGameplayLeft()
         {
-            if (_player != null)
-                {
-                }
-
             if (_recorder != null)
             {
                 if (!Ran) Data = _recorder.Finish();

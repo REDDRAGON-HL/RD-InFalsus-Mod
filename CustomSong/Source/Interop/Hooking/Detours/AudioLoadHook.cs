@@ -19,11 +19,11 @@ namespace CustomSong
 
         private static bool InstallAudioLoad()
         {
-            IntPtr zgA = MethodResolver.ByName("_hF", "_ZgA");
+            IntPtr zgA = MethodResolver.ByName("_HG", "_QSA");
             if (zgA == IntPtr.Zero) return false;
-            IntPtr bga = MethodResolver.ByName("_hF", "_bGA");
+            IntPtr bga = MethodResolver.ByName("_HG", "_sSA");
             if (bga == IntPtr.Zero) return false;
-            IntPtr dja = MethodResolver.ByName("_BG", "_DJA");
+            IntPtr dja = MethodResolver.ByName("_FH", "_IwA");
             if (dja == IntPtr.Zero) return false;
             CompleteRead = (delegate* unmanaged[Cdecl]<IntPtr, uint, void>)bga;
             byte[] zgAPrologue = Prologue(zgA);

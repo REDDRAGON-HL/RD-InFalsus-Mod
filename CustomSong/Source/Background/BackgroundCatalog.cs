@@ -5,12 +5,52 @@ namespace CustomSong
 {
     internal static class BackgroundCatalog
     {
+        private static readonly string[] GameNames =
+        {
+            "Mindscape1Dark", "Mindscape1Light", "Mindscape2Dark", "Mindscape2Light",
+            "Mindscape3Dusk", "Mindscape3Light", "Mindscape4", "Mindscape5Red",
+            "Mindscape5Generic", "Albedo", "MechanicalAbstract", "GrandMechanical",
+            "Cryogenic", "Ordirehv", "MeiStudio", "Enigma",
+            "Mindscape2DarkFlashy", "MindscapeChaos", "Underwater", "B2Io",
+            "B3Aria", "B3bAria", "Gothic", "GrandAbstract",
+            "GrandCrystal", "MeiStudioOld", "CamelliaBoss", "CloudyMoody",
+            "Fell", "MindscapeChaosBright", "Raine", "SpacePositive",
+            "B10Tokonagi", "B7Fell", "Spooky", "B6Keats",
+            "B4Ayame", "B4bLynn", "B6KeatsFinal", "B7bFell",
+            "B8Raine", "B9FellV2", "IrisFlashy", "Japan",
+            "MindscapeChaosBoss", "SliceOfLife", "SpookyToccata", "EdgyCool",
+            "StreetBright", "Otherworldly", "Scifi",
+        };
+
+        internal static bool TryGameIndex(string name, out int index)
+        {
+            index = -1;
+            if (string.IsNullOrEmpty(name)) return false;
+
+            for (int i = 0; i < GameNames.Length; i++)
+            {
+                if (string.Equals(GameNames[i], name, StringComparison.OrdinalIgnoreCase))
+                {
+                    index = i;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        internal static string GameName(int index) =>
+            index >= 0 && index < GameNames.Length ? GameNames[index] : null;
+
         internal struct Entry
         {
             internal IntPtr Material;
             internal string Video;
             internal string Still;
-            internal bool Said => Material != IntPtr.Zero || Video != null || Still != null;
+            internal int GameBackground;
+
+            internal bool Said =>
+                Material != IntPtr.Zero || Video != null || Still != null || GameBackground >= 0;
         }
 
         private static readonly Dictionary<string, Entry[]> ByBase =
@@ -26,9 +66,15 @@ namespace CustomSong
 
             for (int d = 0; d < entries.Length; d++)
             {
+                entries[d].GameBackground = -1;
                 string path = info.BackgroundPaths[d];
                 if (path == null) continue;
-                if (IsVideo(path)) entries[d].Video = path;
+
+                if (TryGameIndex(path, out int game))
+                {
+                    entries[d].GameBackground = game;
+                }
+                else if (IsVideo(path)) entries[d].Video = path;
                 else entries[d].Still = path;
             }
 
@@ -38,7 +84,8 @@ namespace CustomSong
 
         internal static bool Find(IntPtr songInfo, int difficulty, out Entry entry, out string why)
         {
-            entry = default;
+            entry = default(Entry);
+            entry.GameBackground = -1;
             why = null;
             string baseName = JacketCatalog.NameOf(songInfo);
             if (baseName == null) return false;
@@ -47,7 +94,8 @@ namespace CustomSong
 
         internal static bool Find(string baseName, int difficulty, out Entry entry, out string why)
         {
-            entry = default;
+            entry = default(Entry);
+            entry.GameBackground = -1;
             why = null;
             if (string.IsNullOrEmpty(baseName)) return false;
             if (!ByBase.TryGetValue(baseName, out Entry[] entries)) return false;
@@ -63,7 +111,8 @@ namespace CustomSong
                     if (i == 0) continue;
                     if (entries[i].Material != entries[0].Material ||
                         entries[i].Video != entries[0].Video ||
-                        entries[i].Still != entries[0].Still)
+                        entries[i].Still != entries[0].Still ||
+                        entries[i].GameBackground != entries[0].GameBackground)
                     {
                         return false;
                     }
@@ -74,6 +123,12 @@ namespace CustomSong
 
             Entry found = entries[chosen];
             if (!found.Said) return false;
+
+            if (found.GameBackground >= 0)
+            {
+                entry = found;
+                return true;
+            }
 
             if (found.Video != null)
             {

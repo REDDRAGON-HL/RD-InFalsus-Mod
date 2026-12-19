@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using CustomSong.Auto;
 
 namespace CustomSong.Replay
@@ -73,6 +73,7 @@ namespace CustomSong.Replay
         private double _seenTime;
         private bool _seen;
         private static bool _gestureAsked;
+
         internal ReplayPlayer(Chart chart, ReplayData data)
         {
             _chart = chart;
@@ -332,8 +333,8 @@ namespace CustomSong.Replay
             if (!_gestureAsked)
             {
                 _gestureAsked = true;
-                _pushSample = MethodResolver.ByRuntime("_TD", "_dz", "Game.dll", "_E");
-                _clearSamples = MethodResolver.ByRuntime("_TD", "_cz", "Game.dll", "_E");
+                _pushSample = MethodResolver.ByRuntime("_jD", "_Py", "Game.dll", "_d");
+                _clearSamples = MethodResolver.ByRuntime("_jD", "_Oy", "Game.dll", "_d");
             }
 
             if (_pushSample == IntPtr.Zero || _clearSamples == IntPtr.Zero)
@@ -382,9 +383,9 @@ namespace CustomSong.Replay
             {
                 _trackAsked = true;
                 _trackClass = MethodResolver.ClassByFullName("ifapp.Game.Scenes.Game", "Track");
-                _trackGetter = MethodResolver.ByRuntime("Track", "_YbA", "Game.dll", "ifapp.Game.Scenes.Game");
-                _drawCursor = MethodResolver.ByRuntime("Track", "_bBA", "Game.dll", "ifapp.Game.Scenes.Game");
-                _drawMarker = MethodResolver.ByRuntime("Track", "_BBA", "Game.dll", "ifapp.Game.Scenes.Game");
+                _trackGetter = MethodResolver.ByRuntime("Track", "_MAA", "Game.dll", "ifapp.Game.Scenes.Game");
+                _drawCursor = MethodResolver.ByRuntime("Track", "_pAA", "Game.dll", "ifapp.Game.Scenes.Game");
+                _drawMarker = MethodResolver.ByRuntime("Track", "_PAA", "Game.dll", "ifapp.Game.Scenes.Game");
             }
 
             if (_drawCursor == IntPtr.Zero && _drawMarker == IntPtr.Zero) return;

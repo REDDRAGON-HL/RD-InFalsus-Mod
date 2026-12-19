@@ -221,7 +221,7 @@ namespace CustomSong
                 return null;
             }
 
-            DropEmptySkyAreas(chart);
+            LengthenEmptySkyAreas(chart);
             BoundFractions(chart);
             byte[] encoded = Icp1Writer.Build(chart, seed);
             var groups = new Dictionary<long, int>();
@@ -340,17 +340,32 @@ namespace CustomSong
             }
         }
 
-        private const int ZeroPointSkyAreaMs = 2;
-
-        private static void DropEmptySkyAreas(TextChart chart)
+        private static void LengthenEmptySkyAreas(TextChart chart)
         {
-            for (int i = chart.Notes.Count - 1; i >= 0; i--)
+            for (int i = 0; i < chart.Notes.Count; i++)
             {
                 Note note = chart.Notes[i];
-                if (note.Type != TypeSkyArea || note.End - note.Start > ZeroPointSkyAreaMs) continue;
-                chart.Notes.RemoveAt(i);
-                chart.NoInput.Add(note);
+                if (note.Type != TypeSkyArea) continue;
+                double tempo = TempoAt(chart, note.Start);
+                if (tempo <= 0) continue;
+                double span = (double)(note.End - note.Start) * tempo;
+                if (span > 310.0) continue;
+                int minimum = (int)(310.0 / tempo) + 1;
+                if (note.End - note.Start < minimum) note.End = note.Start + minimum;
+                chart.Notes[i] = note;
             }
+        }
+
+        private static double TempoAt(TextChart chart, int at)
+        {
+            double tempo = chart.Bpm;
+            foreach (Event e in chart.Events)
+            {
+                if ((e.Type == 1 || e.Type == 2) && e.HasNumber && e.TimeMs <= at &&
+                    e.Number > 0 && e.Number < tempo)
+                    tempo = e.Number;
+            }
+            return tempo;
         }
 
         private const int FractionCeiling = 8388607;

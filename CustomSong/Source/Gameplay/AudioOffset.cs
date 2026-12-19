@@ -34,7 +34,7 @@ namespace CustomSong
         internal static void Install()
         {
             bool ok = HarmonyHooks.Patch(
-                HarmonyHooks.Target("_zf", "_RFA", "_J"),
+                HarmonyHooks.Target("_Zg", "_IsA", "_k"),
                 null,
                 HarmonyHooks.Handler(typeof(AudioOffset), nameof(Capture)));
         }

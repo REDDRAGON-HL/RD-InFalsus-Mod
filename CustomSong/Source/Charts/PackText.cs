@@ -326,7 +326,7 @@ namespace CustomSong
             IntPtr klass = FieldResolver.ClassPointer("PackData");
             if (klass == IntPtr.Zero) { ModLog.Warn("PackData could not be found; the pack lookup is stale"); return; }
 
-            IntPtr method = Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(klass, "_SkA", 0);
+            IntPtr method = Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(klass, "_FxA", 0);
             if (method == IntPtr.Zero)
             {
                 ModLog.Warn("PackData._SkA could not be found; the pack lookup is stale");
@@ -359,8 +359,8 @@ namespace CustomSong
             SongArtistTypeMapping = FieldResolver.Field("DynamicStringMapping", "songIdArtistTypeMapping");
             SongIllustratorTypeMapping = FieldResolver.Field("DynamicStringMapping",
                                                              "jacketIllustratorNameTypeMapping");
-            PackAssetsField = FieldResolver.Field("DataAccess", "_NAb");
-            StringMappingField = FieldResolver.Field("DataAccess", "_mAb");
+            PackAssetsField = FieldResolver.Field("DataAccess", "_mKb");
+            StringMappingField = FieldResolver.Field("DataAccess", "_KKb");
 
             if (PackAssetsTable < 0 || PackIdTypeMapping < 0 || SongTitleTypeMapping < 0 ||
                 SongArtistTypeMapping < 0 || SongIllustratorTypeMapping < 0 ||
