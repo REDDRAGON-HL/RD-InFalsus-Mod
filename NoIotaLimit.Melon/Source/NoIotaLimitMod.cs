@@ -2,7 +2,7 @@ using System;
 using HarmonyLib;
 using MelonLoader;
 
-[assembly: MelonInfo(typeof(InFalsusNoIotaLimit.NoIotaLimitMod), "InFalsusNoIotaLimit", "1.0.1", "RedDragon", null)]
+[assembly: MelonInfo(typeof(InFalsusNoIotaLimit.NoIotaLimitMod), "InFalsusNoIotaLimit", "1.1.0", "RedDragon", null)]
 [assembly: MelonGame("lowiro", "infalsus")]
 
 namespace InFalsusNoIotaLimit

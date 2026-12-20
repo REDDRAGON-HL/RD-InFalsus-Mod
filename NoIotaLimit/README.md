@@ -1,13 +1,13 @@
 # InFalsusNoIotaLimit
 
-取消 1.0.7 新增的 **9999 粒子总数上限**。
+取消 **粒子和残迹总数上限**。
 
-**English:** Removes the 9,999-particle total cap introduced in 1.0.7.
+**English:** Removes the particle and Remnants total caps.
 
 1. 把 `IotaInventory.MaxTotalIotaCount` 改成 `UInt16` 最大值 **65535**
-2. 把 UI 里硬编码的 `cmp ebx, 9999` 两处改成 `cmp ebx, 65535`，让粒子数量显示和界面元素
-   不再按 9999 截断
-3. 在 `IotaInventory.Add` 前检查剩余容量，一批奖励超过 65535 的部分不再入库
+2. 把 UI 里硬编码的 9999 比较（1.5 的 `HubScene._bj` 里两处 `cmp r14d, 9999`）改成
+   `cmp r14d, 65535`，让粒子数量显示和界面元素不再按 9999 截断
+3. 把街机模式（DIVE RECORD）的 **残迹**上限 `ArcadeModeSaveStateV2.MaxNumArcadeCurrency` 也改成 **65535**
 
 ## 安装
 

@@ -1,14 +1,17 @@
+extern alias UnityEngineCore;
+
 using System;
+using System.Runtime.CompilerServices;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
-using UnityEngine;
+using UnityEngineCore::UnityEngine;
 
 namespace InFalsusNoIotaLimit
 {
-    [BepInPlugin("RedDragon.InFalsusNoIotaLimit", "InFalsusNoIotaLimit", "1.0.1")]
+    [BepInPlugin("RedDragon.InFalsusNoIotaLimit", "InFalsusNoIotaLimit", "1.1.0")]
     public class NoIotaLimitPlugin : BasePlugin
     {
         internal static ManualLogSource LogSource;

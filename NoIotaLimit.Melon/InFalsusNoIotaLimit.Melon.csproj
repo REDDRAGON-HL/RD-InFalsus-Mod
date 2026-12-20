@@ -62,6 +62,7 @@
     <Reference Include="UnityEngine.CoreModule">
       <HintPath>$(GameDir)\MelonLoader\Il2CppAssemblies\UnityEngine.CoreModule.dll</HintPath>
       <Private>false</Private>
+      <Aliases>UnityEngineCore</Aliases>
     </Reference>
     <Reference Include="0Harmony">
       <HintPath>$(GameDir)\MelonLoader\net6\0Harmony.dll</HintPath>
