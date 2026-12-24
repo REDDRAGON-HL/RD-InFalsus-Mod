@@ -19,6 +19,7 @@ namespace CustomSong
         private const int TpParam1Key = 0x48;
         private const int LayoutDirect = 4;
         private const int TextFont = 0x20;
+        private const int TextLocalization = 0x120;
         private const int CharBuffer = 0x118;
         private const int DirtyFlags = 0xF0;
         private const int DirtyMesh = 8 | 16 | 1;
@@ -121,6 +122,42 @@ namespace CustomSong
             {
                 ModLog.Warn("level labels: a text could not be written: " + ModLog.Describe(e));
                 return IntPtr.Zero;
+            }
+        }
+
+        internal static byte[] SnapshotParameters(IntPtr fastText)
+        {
+            if (!Memory.LooksLikeObject(fastText)) return null;
+            var copy = new byte[TpSize + 4];
+            Marshal.Copy(fastText + TextParameters, copy, 0, TpSize);
+            Marshal.Copy(fastText + TextLocalization, copy, TpSize, 4);
+            return copy;
+        }
+
+        internal static bool RestoreParameters(IntPtr fastText, byte[] snapshot)
+        {
+            if (!Memory.LooksLikeObject(fastText) || snapshot == null ||
+                snapshot.Length != TpSize + 4) return false;
+
+            try
+            {
+                Marshal.Copy(snapshot, 0, fastText + TextParameters, TpSize);
+                Marshal.Copy(snapshot, TpSize, fastText + TextLocalization, 4);
+                Memory.WriteI32(fastText + DirtyFlags, Memory.I32(fastText + DirtyFlags) | DirtyMesh);
+                Memory.WritePtr(fastText + CharBuffer, IntPtr.Zero);
+                if (_process != IntPtr.Zero)
+                {
+                    IntPtr raised = Raised.Call(_process, fastText, null);
+                    if (raised != IntPtr.Zero)
+                        ModLog.Warn("replay: the restored text pass raised " + Raised.Text(raised));
+                }
+                return true;
+            }
+            catch (Exception e)
+            {
+                ModLog.Warn("replay: the original text parameters could not be restored: " +
+                            ModLog.Describe(e));
+                return false;
             }
         }
 

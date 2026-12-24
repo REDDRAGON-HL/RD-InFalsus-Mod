@@ -113,7 +113,10 @@
     <Reference Include="$(LoaderDir)\Il2Cppmscorlib.dll">
       <Private>false</Private>
     </Reference>
-    <Reference Include="$(LoaderDir)\Lowiro.LayerCanvas.Runtime.dll">
+    <Reference Include="$(LoaderDir)\Lowiro.LayerCanvas.Runtime.dll" Condition="'$(Loader)' == 'BepInEx'">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="$(LoaderDir)\Il2CppLowiro.LayerCanvas.Runtime.dll" Condition="'$(Loader)' == 'MelonLoader'">
       <Private>false</Private>
     </Reference>
     <Reference Include="$(LoaderDir)\FastText.dll" Condition="'$(Loader)' == 'BepInEx'">
