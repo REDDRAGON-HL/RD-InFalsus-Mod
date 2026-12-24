@@ -23,7 +23,7 @@ namespace CustomSong.Replay
         private static IntPtr _scene;
         private static IntPtr _retry;
         private static IntPtr[] _texts;
-        private static string[] _originals;
+        private static byte[][] _originals;
         private static bool _swapped;
         private static bool _lastShift;
         private static bool _labelProbed;
@@ -526,6 +526,9 @@ namespace CustomSong.Replay
                     return;
                 }
 
+                IntPtr statics = ResultsStatics();
+                if (statics != IntPtr.Zero)
+                    LevelLabel.FitResults(_scene, Memory.U16(statics), Memory.U8(statics + 2));
                 CheckShift();
             }
             catch (Exception e)
@@ -647,16 +650,16 @@ namespace CustomSong.Replay
                     return;
                 }
 
-                if (_originals == null) _originals = new string[_texts.Length];
+                if (_originals == null) _originals = new byte[_texts.Length][];
                 int written = 0;
                 for (int i = 0; i < _texts.Length; i++)
                 {
-                    if (_originals[i] == null) _originals[i] = GetText(_texts[i]);
+                    if (_originals[i] == null)
+                        _originals[i] = WidgetText.SnapshotParameters(_texts[i]);
                     if (AutoResults.SetText(_texts[i], "回放")) written++;
                 }
 
                 _swapped = true;
-                string was = _originals.Length > 0 ? _originals[0] : null;
                 return;
             }
 
@@ -665,7 +668,7 @@ namespace CustomSong.Replay
                 for (int i = 0; i < _texts.Length && i < _originals.Length; i++)
                 {
                     if (_originals[i] == null) continue;
-                    AutoResults.SetText(_texts[i], _originals[i]);
+                    WidgetText.RestoreParameters(_texts[i], _originals[i]);
                 }
             }
 

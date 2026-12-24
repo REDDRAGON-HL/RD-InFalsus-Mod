@@ -813,13 +813,14 @@ namespace CustomSong
             try
             {
                 if (!Memory.LooksLikeObject(fastText)) return false;
+                if (!Resolve()) return false;
                 string shown = WidgetText.Read(fastText);
                 var needed = new HashSet<int>();
                 CollectAll(needed, !string.IsNullOrEmpty(shown) ? shown : text);
                 if (needed.Count == 0) return false;
                 IntPtr family = Memory.Ptr(fastText + 0x20);
                 if (!Memory.LooksLikeObject(family)) return false;
-                int style = Memory.I32(fastText + 0x28);
+                int style = Memory.U8(fastText + 0x28);
                 IntPtr primary = PrimaryAsset(family, style >= 0 && style < 8 ? style : 0);
                 if (primary == IntPtr.Zero || FaceCovers(primary, needed)) return false;
                 bool bold = WeightIsBold(Memory.Text(Memory.Ptr(primary + _assetIdentifier), 64));
@@ -937,6 +938,7 @@ namespace CustomSong
                 if (!Memory.LooksLikeObject(oldAssets)) return IntPtr.Zero;
                 int count = Memory.I32(oldAssets + Offsets.Runtime.ArrayLength);
                 if (count <= 0 || count > 16) count = 6;
+                if (count < 3) count = 3;
                 IntPtr assets = SongCatalog.NewArray(oldAssets, count);
                 if (assets == IntPtr.Zero) return IntPtr.Zero;
                 for (int i = 0; i < count; i++)

@@ -129,12 +129,10 @@ namespace CustomSong
             int index = IndexOf(Memory.U8(current + _viewModelDifficulty));
             string label = LabelOf(id, index, out int rating);
             SongFont.TextsOf(id, index, out string titleWord, out string artistWord);
-            IntPtr packTitle = FirstText(Memory.Ptr(card + PackCardNames), true);
             int packArtistAt = FieldResolver.Lookup("PackSongCardMember", "artistNameTexts");
             if (packArtistAt < 0) packArtistAt = 0x88;
-            IntPtr packArtist = FirstText(Memory.Ptr(card + packArtistAt), true);
-            if (Memory.LooksLikeObject(packTitle)) SongFont.FitFastText(packTitle, titleWord);
-            if (Memory.LooksLikeObject(packArtist)) SongFont.FitFastText(packArtist, artistWord);
+            FitFastTexts(Memory.Ptr(card + PackCardNames), true, titleWord);
+            FitFastTexts(Memory.Ptr(card + packArtistAt), true, artistWord);
             IntPtr node = Memory.Ptr(card + PackCardRating);
             if (!Memory.LooksLikeObject(node)) return;
             IntPtr text = Memory.Ptr(node + WidgetText.ConstrainedText);
@@ -179,8 +177,8 @@ namespace CustomSong
             IntPtr titleText = FirstText(Memory.Ptr(card + CardTitles));
             IntPtr artText = FirstText(Memory.Ptr(card + CardArtists));
             SongFont.TextsOf(id, index, out string titleWord, out string artistWord);
-            if (Memory.LooksLikeObject(titleText)) SongFont.FitFastText(titleText, titleWord);
-            if (Memory.LooksLikeObject(artText)) SongFont.FitFastText(artText, artistWord);
+            FitFastTexts(Memory.Ptr(card + CardTitles), false, titleWord);
+            FitFastTexts(Memory.Ptr(card + CardArtists), false, artistWord);
 
             if (_saidCardFamilies < 6)
             {
@@ -239,8 +237,12 @@ namespace CustomSong
             int index = IndexOf(difficulty);
             string label = LabelOf(id, index, out int rating);
             SongFont.TextsOf(id, index, out string titleWord, out string artistWord);
-            IntPtr hudTitle = Memory.Ptr(hud + HudTitle);
-            if (Memory.LooksLikeObject(hudTitle)) SongFont.FitFastText(hudTitle, titleWord);
+            IntPtr hudTitles = Memory.Ptr(hud + HudTitle);
+            IntPtr hudTitle = FirstText(hudTitles, true);
+            FitFastTexts(hudTitles, true, titleWord);
+            int hudArtistAt = FieldResolver.Lookup("SongInfoContainer", "songArtist");
+            if (hudArtistAt < 0) hudArtistAt = 0x58;
+            FitFastTexts(Memory.Ptr(hud + hudArtistAt), false, artistWord);
             IntPtr texts = Memory.Ptr(hud + HudLevels);
             NoteLevelFamily(FirstText(texts));
 
@@ -250,7 +252,7 @@ namespace CustomSong
                 return;
             }
 
-            ConsiderDonor(Memory.Ptr(hud + HudTitle));
+            ConsiderDonor(hudTitle);
             if (WidgetText.WriteTexts(texts, label) > 0) Say("in-game hud", id, index, label);
         }
 
@@ -440,21 +442,51 @@ namespace CustomSong
             if (index < 0) return;
             SongFont.TextsOf(info.BaseName, index, out string titleWord, out string artistWord);
             int topAt = FieldResolver.Lookup("ResultsScene", "resultsTopBannerContainer");
-            if (topAt < 0) topAt = 0x150;
+            if (topAt < 0) topAt = 0x158;
             IntPtr top = Memory.Ptr(scene + topAt);
-            if (!Memory.LooksLikeObject(top)) return;
-            int titleAt = FieldResolver.Lookup("ResultsTopBannerContainer", "songTitle");
-            if (titleAt < 0) titleAt = 0x38;
-            int artistAt = FieldResolver.Lookup("ResultsTopBannerContainer", "artistTitle");
-            if (artistAt < 0) artistAt = 0x40;
-            IntPtr titleNode = Memory.Ptr(top + titleAt);
-            IntPtr artistNode = Memory.Ptr(top + artistAt);
-            IntPtr titleText = Memory.LooksLikeObject(titleNode)
-                ? Memory.Ptr(titleNode + WidgetText.ConstrainedText) : IntPtr.Zero;
-            IntPtr artistText = Memory.LooksLikeObject(artistNode)
-                ? Memory.Ptr(artistNode + WidgetText.ConstrainedText) : IntPtr.Zero;
-            if (Memory.LooksLikeObject(titleText)) SongFont.FitFastText(titleText, titleWord);
-            if (Memory.LooksLikeObject(artistText)) SongFont.FitFastText(artistText, artistWord);
+            if (Memory.LooksLikeObject(top))
+            {
+                int titleAt = FieldResolver.Lookup("ResultsTopBannerContainer", "songTitle");
+                if (titleAt < 0) titleAt = 0x38;
+                int artistAt = FieldResolver.Lookup("ResultsTopBannerContainer", "artistTitle");
+                if (artistAt < 0) artistAt = 0x40;
+                IntPtr titleNode = Memory.Ptr(top + titleAt);
+                IntPtr artistNode = Memory.Ptr(top + artistAt);
+                IntPtr titleText = Memory.LooksLikeObject(titleNode)
+                    ? Memory.Ptr(titleNode + WidgetText.ConstrainedText) : IntPtr.Zero;
+                IntPtr artistText = Memory.LooksLikeObject(artistNode)
+                    ? Memory.Ptr(artistNode + WidgetText.ConstrainedText) : IntPtr.Zero;
+                if (Memory.LooksLikeObject(titleText)) SongFont.FitFastText(titleText, titleWord);
+                if (Memory.LooksLikeObject(artistText)) SongFont.FitFastText(artistText, artistWord);
+            }
+
+            int mappingOffset = FieldResolver.Lookup("ResultsScene", "textMapping");
+            if (mappingOffset < 0) mappingOffset = 0xB0;
+            IntPtr mapping = Memory.Ptr(scene + mappingOffset);
+            if (Memory.LooksLikeObject(mapping))
+            {
+                int songTitleAt = FieldResolver.Lookup("ResultsSceneTextMapping", "SongTitle");
+                if (songTitleAt < 0) songTitleAt = 0x20;
+                int artistAt2 = FieldResolver.Lookup("ResultsSceneTextMapping", "Artist");
+                if (artistAt2 < 0) artistAt2 = 0x30;
+                FitFastTexts(Memory.Ptr(mapping + songTitleAt), false, titleWord);
+                FitFastTexts(Memory.Ptr(mapping + artistAt2), false, artistWord);
+            }
+        }
+
+        private static void FitFastTexts(IntPtr array, bool throughConstrained, string text)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            int length = WidgetText.ArrayLength(array);
+            for (int i = 0; i < length; i++)
+            {
+                IntPtr item = WidgetText.Element(array, i);
+                if (!Memory.LooksLikeObject(item)) continue;
+                IntPtr fastText = throughConstrained
+                    ? Memory.Ptr(item + WidgetText.ConstrainedText)
+                    : item;
+                if (Memory.LooksLikeObject(fastText)) SongFont.FitFastText(fastText, text);
+            }
         }
 
         private static void LearnDonors(IntPtr card)
