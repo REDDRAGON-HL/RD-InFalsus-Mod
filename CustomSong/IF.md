@@ -9,7 +9,7 @@
   "song": "music.ogg",                        //歌曲文件，接受 ogg / wav / mp3
   "illust": "illust",                   //曲绘画师；为可选参数
   "jacket": "jacket.png",                        //曲绘，接受 png / jpg / jpeg，建议为正方形
-  "background": "bg.mp4",                     //谱面内的背景，接受 png / jpg / jpeg / mp4（静图按拉伸铺满屏幕）；为可选参数
+  "background": "bg.mp4",                     //谱面内的背景，接受 png / jpg / jpeg / mp4（静图按拉伸铺满屏幕），或直接写游戏内背景名（见下文）；为可选参数
   "preview_seconds": ["0", "60"],             //预览音频时间[开始,结束]，以秒计算
   "charter": "charter",                        //谱师
   "chart": "chart.spc",                       //谱面文件（明文 .spc / .json 会自动转换）
@@ -153,3 +153,73 @@
 | 对象     | `{"sc": "…", "en": "…", "ja": [4 条]}`     | 按语言键写，可混四元数组 |
 
 `pack.json` 的 `name` 和 7 张图也支持五元数组与对象写法。
+
+### background
+
+`background` 接受单值（四个难度相同）或**四元数组**（逐难度，`null` 表示该难度用游戏默认）。每一项两种写法：
+
+- **本地文件**：曲目文件夹里的 `png` / `jpg` / `jpeg` / `mp4`，例 `"background": "bg.png"`；
+- **游戏内局内背景**：直接写游戏 `GameplayBackground` 的名字（下表，大小写不敏感），
+  例 `"background": "GrandAbstract"` —— 不用把图放进文件夹，游戏直接用自己的背景。
+
+```json
+"background": "GrandAbstract"
+"background": [null, "bg.png", "Mindscape1Dark", "bg.mp4"]
+```
+
+| 下标 |BG名 | 用到它的谱面 |
+| --- | --- | --- |
+| 0 | `Mindscape1Dark` | fallingshadow、moondiver |
+| 1 | `Mindscape1Light` | greyscalecity |
+| 2 | `Mindscape2Dark` | shouldhavebeen、zfc |
+| 3 | `Mindscape2Light` | alamode、transparency |
+| 4 | `Mindscape3Dusk` | newvision、reconnect、withtruth、neonvision |
+| 5 | `Mindscape3Light` | bethere、nowiknow |
+| 6 | `Mindscape4` | init |
+| 7 | `Mindscape5Red` | coldsea |
+| 8 | `Mindscape5Generic` | destroyer、hyalouyne、forbiddensouls |
+| 9 | `Albedo` | albedo、tutorialevolong、tutorialevoshort、tutorialmin |
+| 10 | `MechanicalAbstract` | yggthrasir、ghostray、wonderroom |
+| 11 | `GrandMechanical` | chronomia |
+| 12 | `Cryogenic` | cryogenic |
+| 13 | `Ordirehv` | ordirehv |
+| 14 | `MeiStudio` | lightsout、sunanokioku |
+| 15 | `Enigma` | enigma |
+| 16 | `Mindscape2DarkFlashy` | exceedmind、seethelights |
+| 17 | `MindscapeChaos` | falsequre、selfconfrontation、sinutopia、cylin、rainshower |
+| 18 | `Underwater` | primevaltexture |
+| 19 | `B2Io` | latentduality、noctidea |
+| 20 | `B3Aria` | enigma |
+| 21 | `B3bAria` | tactom |
+| 22 | `Gothic` | cyaegha、scarletespada、shadowsofunknown |
+| 23 | `GrandAbstract` | ffff、outerjustice |
+| 24 | `GrandCrystal` | - |
+| 25 | `MeiStudioOld` | - |
+| 26 | `CamelliaBoss` | - |
+| 27 | `CloudyMoody` | alterededge、trajectoryofhope、anothersphere |
+| 28 | `Fell` | - |
+| 29 | `MindscapeChaosBright` | mydeadlysins、reflection、worldender |
+| 30 | `Raine` | - |
+| 31 | `SpacePositive` | lfdy、mirinae、elysium |
+| 32 | `B10Tokonagi` | tokonagi |
+| 33 | `B7Fell` | kuukaku |
+| 34 | `Spooky` | fochaos、minerva、vesper |
+| 35 | `B6Keats` | - |
+| 36 | `B4Ayame` | memoire |
+| 37 | `B4bLynn` | kiretsu |
+| 38 | `B6KeatsFinal` | codeleviathan |
+| 39 | `B7bFell` | chronophobia |
+| 40 | `B8Raine` | moonsliders、zetta |
+| 41 | `B9FellV2` | phylaxron |
+| 42 | `IrisFlashy` | thingsitreasure、deepintothevibe |
+| 43 | `Japan` | hanabi |
+| 44 | `MindscapeChaosBoss` | chaoticismlegacy |
+| 45 | `SliceOfLife` | everything、kirapico、papillonblanc |
+| 46 | `SpookyToccata` | toccatafunebre |
+| 47 | `EdgyCool` | roki、lostonesweeping、kakushicommand |
+| 48 | `StreetBright` | monitoring、nonbreathoblige |
+| 49 | `Otherworldly` | megameteor、technopolis |
+| 50 | `Scifi` | disruptorarray、kuukansouzou、yumenohajimari |
+| 51 | `TanoCParty` | hercules、twisteddropparty |
+| 52 | `TanoCRed` | gracesofheaven、windagain |
+| 53 | `TanoCHopeRewrites` | hoperewrites |

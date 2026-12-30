@@ -45,6 +45,7 @@ namespace CustomSong
             Timed("song select", InstallSongSelect);
             Timed("difficulty state", InstallDifficultyState);
             Timed("pack visual", InstallPackVisual);
+            Timed("pack capacity", InstallPackCapacity);
             Timed("score store", InstallScoreStore);
             Timed("results unlock", InstallResultsUnlock);
             Timed("play gate", InstallPlayGate);
@@ -81,6 +82,7 @@ namespace CustomSong
             DetachResultsUnlock();
             DetachScoreStore();
             DetachPackVisual();
+            DetachPackCapacity();
             DetachDifficultyState();
             DetachSongSelect();
             DetachJacket();
@@ -126,6 +128,7 @@ namespace CustomSong
             PreviewRecord,
             DifficultyState,
             PackVisual,
+            PackCapacity,
             ResultRead,
             ResultReadFull,
             ResultUpdate,
@@ -180,6 +183,7 @@ namespace CustomSong
             Hook.PreviewRecord => "SongSelectScene._qN",
             Hook.DifficultyState => "_NH._UoA",
             Hook.PackVisual => "PackVisualMemberLarge._vc",
+            Hook.PackCapacity => "PackSelectScrollContainer._Em",
             Hook.ResultRead => "GameResultsV4.TryGetResult(song)",
             Hook.ResultReadFull => "GameResultsV4.TryGetResult(song, full)",
             Hook.ResultUpdate => "GameResultsV4.TryUpdate",

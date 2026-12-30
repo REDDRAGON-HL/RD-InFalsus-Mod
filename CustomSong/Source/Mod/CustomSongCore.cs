@@ -9,7 +9,7 @@ namespace CustomSong
 {
     internal static class CustomSongCore
     {
-        internal const string Version = "1.2.3";
+        internal const string Version = "1.2.4";
         private static List<ChartPack> _packs = new List<ChartPack>();
         private static bool _registered;
         private static bool _visualsWaitingLogged;
@@ -81,6 +81,7 @@ namespace CustomSong
             Replay.ReplayScreen.Poll();
             Anomaly.Tick();
             LatencyCalibration.Poll();
+            ScoreMode.Tick();
 
             if (_registered) return;
             if (_packs.Count == 0) return;
@@ -127,6 +128,7 @@ namespace CustomSong
             SceneControl.Install();
             AudioOffset.Install();
             LatencyCalibration.Install();
+            ScoreMode.Install();
         }
 
         private static bool _hooksInstalled;
@@ -306,6 +308,7 @@ namespace CustomSong
         internal static void Shutdown()
         {
             LatencyCalibration.Uninstall();
+            ScoreMode.Uninstall();
             _watcher?.Dispose();
             _watcher = null;
             Hooks.Uninstall();

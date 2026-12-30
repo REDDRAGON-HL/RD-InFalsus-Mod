@@ -10,13 +10,25 @@ namespace CustomSong
     internal static unsafe class AutoSwitchRow
     {
         private const string CloneName = "SettingsWidgetAutoSwitchRow(Clone)";
+        private const string ScoreCloneName = "SettingsWidgetScoreModeRow(Clone)";
         private static readonly string[] CallbackFields =
         {
             "_KuA", "_luA", "_LuA", "_muA", "_MuA", "_nuA"
         };
-        private static IntPtr _row;
-        private static IntPtr _left, _right, _seg;
-        private static IntPtr[] _titles, _leftTexts, _rightTexts;
+
+        private sealed class Selecter
+        {
+            internal IntPtr Row = IntPtr.Zero;
+            internal IntPtr Group = IntPtr.Zero;
+            internal IntPtr Seg = IntPtr.Zero;
+            internal IntPtr RowButton = IntPtr.Zero;
+            internal IntPtr Left = IntPtr.Zero;
+            internal IntPtr Right = IntPtr.Zero;
+            internal IntPtr[] Titles, LeftTexts, RightTexts, Values;
+        }
+
+        private static readonly Selecter AutoSelector = new Selecter();
+        private static readonly Selecter ScoreSelector = new Selecter();
         private static IntPtr _panel;
         private static bool _built, _said;
         private static bool _wasDown;
@@ -28,6 +40,16 @@ namespace CustomSong
         private static ClickFn _clickTramp;
         private static delegate* unmanaged[Cdecl]<IntPtr, int, void> _mpa;
         private static delegate* unmanaged[Cdecl]<IntPtr, byte, void> _buttonState;
+        private static delegate* unmanaged[Cdecl]<IntPtr, IntPtr, int, int, int, void> _explain;
+        private const string ScoreDescription = "正计分使用游戏默认计分；倒计分显示无失误时的预计最终分数";
+        private const string AutoDescription = "自动游玩：开启后自动击打音符";
+        private const int HoverKey = 0x185;
+        private const int HoverType = 6;
+        private static bool _scoreOver, _autoOver;
+        private static bool _tooltipResolved, _tooltipMissing;
+        private static IntPtr _coreClass;
+        private static int _coreInstanceAt = -1, _coreTooltipAt = -1, _tooltipContentAt = -1;
+        private static int _hoverFaults;
 
         internal static void Install()
         {
@@ -55,7 +77,8 @@ namespace CustomSong
             IntPtr clicked = IntPtr.Zero;
             if (!_built && _panel != IntPtr.Zero) TryBuild(_panel);
 
-            if (_built && (button == _left || button == _right))
+            if (_built && (button == AutoSelector.Left || button == AutoSelector.Right ||
+                           button == ScoreSelector.Left || button == ScoreSelector.Right))
             {
                 try
                 {
@@ -66,7 +89,7 @@ namespace CustomSong
                     {
                     }
 
-                    bool pressed = state == 5 && b71 != 0;
+                    bool pressed = state == 5 && b71 != 0 && b72 != 0;
                     if (pressed && !_wasDown)
                     {
                         toggle = true;
@@ -83,10 +106,23 @@ namespace CustomSong
 
             if (toggle)
             {
-                bool on = clicked == _right;
-                if (AutoSwitch.On != on)
+                if (clicked == AutoSelector.Left || clicked == AutoSelector.Right)
                 {
-                    AutoSwitch.On = on;
+                    bool on = clicked == AutoSelector.Right;
+                    if (AutoSwitch.On != on)
+                    {
+                        AutoSwitch.On = on;
+                    }
+                }
+                else
+                {
+                    bool countdown = clicked == ScoreSelector.Right;
+                    if (ScoreMode.Countdown != countdown)
+                    {
+                        ScoreMode.Countdown = countdown;
+                        ScoreMode.Save();
+                        ScoreMode.Reset();
+                    }
                 }
                 UpdateLabel();
             }
@@ -114,44 +150,60 @@ namespace CustomSong
 
         private static void Drop()
         {
-            if (_row != IntPtr.Zero)
+            DropRow(AutoSelector);
+            DropRow(ScoreSelector);
+            _built = false;
+            _wasDown = false;
+            _scoreOver = false;
+            _autoOver = false;
+        }
+
+        private static void DropRow(Selecter sel)
+        {
+            if (sel.Row != IntPtr.Zero)
             {
                 try
                 {
-                    var go = new GameObject(_row);
+                    var go = new GameObject(sel.Row);
                     if (go != null) UnityEngineCore::UnityEngine.Object.Destroy(go);
                 }
                 catch (Exception)
                 {
                 }
             }
-            _built = false;
-            _row = IntPtr.Zero;
-            _seg = IntPtr.Zero;
-            _left = _right = IntPtr.Zero;
-            _titles = _leftTexts = _rightTexts = null;
-            _wasDown = false;
+            sel.Row = IntPtr.Zero;
+            sel.Group = IntPtr.Zero;
+            sel.Seg = IntPtr.Zero;
+            sel.RowButton = IntPtr.Zero;
+            sel.Left = sel.Right = IntPtr.Zero;
+            sel.Titles = sel.LeftTexts = sel.RightTexts = sel.Values = null;
         }
 
         private static bool Present(IntPtr panel)
         {
-            if (!Memory.LooksLikeObject(_row)) return false;
+            if (!Memory.LooksLikeObject(AutoSelector.Row) || !Memory.LooksLikeObject(ScoreSelector.Row))
+                return false;
             try
             {
-                var go = new GameObject(_row);
-                if (go == null || !go.activeSelf) return false;
                 var page = new Component(panel);
                 GameObject pageGo = page == null ? null : page.gameObject;
                 Transform root = pageGo == null ? null : pageGo.transform;
                 Transform content = ContentOf(panel, root);
                 if (content == null) return false;
-                Transform parent = go.transform.parent;
-                return parent != null && parent.Pointer == content.Pointer;
+                return RowPresent(AutoSelector, content) && RowPresent(ScoreSelector, content);
             }
             catch (Exception)
             {
                 return false;
             }
+        }
+
+        private static bool RowPresent(Selecter sel, Transform content)
+        {
+            var go = new GameObject(sel.Row);
+            if (go == null || !go.activeSelf) return false;
+            Transform parent = go.transform.parent;
+            return parent != null && parent.Pointer == content.Pointer;
         }
 
         internal static void Poll()
@@ -160,9 +212,115 @@ namespace CustomSong
             try
             {
                 bool anyDown = false;
-                if (_left != IntPtr.Zero && Memory.I32(_left + 0x74) == 5) anyDown = true;
-                if (_right != IntPtr.Zero && Memory.I32(_right + 0x74) == 5) anyDown = true;
+                if (IsDown(AutoSelector.Left)) anyDown = true;
+                if (IsDown(AutoSelector.Right)) anyDown = true;
+                if (IsDown(ScoreSelector.Left)) anyDown = true;
+                if (IsDown(ScoreSelector.Right)) anyDown = true;
                 if (!anyDown) _wasDown = false;
+                bool scoreOver = Hovered(ScoreSelector);
+                bool autoOver = Hovered(AutoSelector);
+                if (scoreOver != _scoreOver)
+                {
+                    _scoreOver = scoreOver;
+                    if (scoreOver) ShowTooltip(ScoreSelector, ScoreDescription);
+                    else HideTooltip(ScoreSelector);
+                }
+                if (autoOver != _autoOver)
+                {
+                    _autoOver = autoOver;
+                    if (autoOver) ShowTooltip(AutoSelector, AutoDescription);
+                    else HideTooltip(AutoSelector);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        private static bool IsDown(IntPtr button) =>
+            button != IntPtr.Zero && Memory.I32(button + 0x74) == 5;
+
+        private static bool Hovered(Selecter sel)
+        {
+            if (sel.RowButton != IntPtr.Zero && Memory.U8(sel.RowButton + 0x71) != 0) return true;
+            if (sel.Left != IntPtr.Zero && Memory.U8(sel.Left + 0x71) != 0) return true;
+            if (sel.Right != IntPtr.Zero && Memory.U8(sel.Right + 0x71) != 0) return true;
+            return false;
+        }
+
+        private static bool ResolveTooltip()
+        {
+            if (_tooltipResolved) return true;
+            if (_tooltipMissing) return false;
+            _coreClass = FieldResolver.ClassPointer("CoreScene");
+            _coreInstanceAt = FieldResolver.Lookup("CoreScene", "_ii");
+            _coreTooltipAt = FieldResolver.Lookup("CoreScene", "LayerCanvasTextToolTip");
+            _tooltipContentAt = FieldResolver.Lookup("LayerCanvasTextToolTip", "contentText");
+            if (_coreClass == IntPtr.Zero || _coreInstanceAt < 0 || _coreTooltipAt < 0 ||
+                _tooltipContentAt < 0)
+            {
+                _tooltipMissing = true;
+                ModLog.Warn($"settings rows: the tooltip fields could not be read " +
+                            $"(instance={_coreInstanceAt}, tooltip={_coreTooltipAt}, " +
+                            $"text={_tooltipContentAt}); the rows stay without descriptions");
+                return false;
+            }
+            IntPtr code = MethodResolver.ByRuntime("LayerCanvasSettingsGameplayPanel", "_ElA",
+                                                   "Game.dll", "ifapp.Game.UI.LayerCanvas");
+            if (code == IntPtr.Zero && GameAssembly.Base != IntPtr.Zero)
+                code = GameAssembly.Base + 0x600A50;
+            if (code == IntPtr.Zero)
+            {
+                _tooltipMissing = true;
+                ModLog.Warn("settings rows: the hover handler could not be found");
+                return false;
+            }
+            _explain = (delegate* unmanaged[Cdecl]<IntPtr, IntPtr, int, int, int, void>)code;
+            _tooltipResolved = true;
+            return true;
+        }
+
+        private static void ShowTooltip(Selecter sel, string words)
+        {
+            if (_panel == IntPtr.Zero || sel.Group == IntPtr.Zero) return;
+            if (!ResolveTooltip()) return;
+
+            try
+            {
+                _explain(_panel, sel.Group, 1, HoverType, HoverKey);
+                IntPtr statics = FieldResolver.Statics(_coreClass);
+                IntPtr core = Memory.Ptr(statics + _coreInstanceAt);
+                IntPtr tooltip = Memory.LooksLikeObject(core)
+                    ? Memory.Ptr(core + _coreTooltipAt)
+                    : IntPtr.Zero;
+                if (!Memory.LooksLikeObject(tooltip)) return;
+                IntPtr content = Memory.Ptr(tooltip + _tooltipContentAt);
+                if (!LayerText.Set(content, words)) return;
+                IntPtr klass = Il2CppInterop.Runtime.IL2CPP.il2cpp_object_get_class(tooltip);
+                IntPtr reflow = klass == IntPtr.Zero
+                    ? IntPtr.Zero
+                    : Il2CppInterop.Runtime.IL2CPP.il2cpp_class_get_method_from_name(
+                        klass, "_iMA", 0);
+                if (reflow != IntPtr.Zero)
+                {
+                    IntPtr raised = IntPtr.Zero;
+                    Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(
+                        reflow, tooltip, null, ref raised);
+                }
+            }
+            catch (Exception e)
+            {
+                if (_hoverFaults++ < 2)
+                    ModLog.Warn("settings rows: hover text failed: " + ModLog.Describe(e));
+            }
+        }
+
+        private static void HideTooltip(Selecter sel)
+        {
+            if (_panel == IntPtr.Zero || sel.Group == IntPtr.Zero || !_tooltipResolved) return;
+            try
+            {
+                _explain(_panel, sel.Group, 0, HoverType, HoverKey);
             }
             catch (Exception)
             {
@@ -181,82 +339,37 @@ namespace CustomSong
                 if (panelGo == null) return;
                 Transform root = panelGo.transform;
                 if (root == null) return;
-                GameObject template = null;
+                GameObject segTemplate = null;
                 IntPtr templateSeg = IntPtr.Zero;
-                FindSelector(root, ref template, ref templateSeg);
-                if (template == null || templateSeg == IntPtr.Zero) return;
+                FindSelector(root, ref segTemplate, ref templateSeg,
+                             "LayerCanvasSettingsSegmentedSelector");
+                GameObject arrowTemplate = null;
+                IntPtr arrowSeg = IntPtr.Zero;
+                FindSelector(root, ref arrowTemplate, ref arrowSeg,
+                             "LayerCanvasSettingsArrowSelector");
+                if (segTemplate == null || templateSeg == IntPtr.Zero) return;
+                if (arrowTemplate == null || arrowSeg == IntPtr.Zero)
+                {
+                    ModLog.Warn("settings rows: no arrow selector row was found in the settings page; " +
+                                "the score mode row will not be added");
+                    return;
+                }
+
                 Transform content = ContentOf(panel, root);
                 if (content == null) return;
-
-                UnityEngineCore::UnityEngine.Object spawned =
-                    UnityEngineCore::UnityEngine.Object.Instantiate(template, content, false);
-                if (spawned == null)
+                IntPtr arrowGroup = ComponentOf(arrowTemplate.Pointer, "LayerGroup");
+                IntPtr segGroup = ComponentOf(segTemplate.Pointer, "LayerGroup");
+                Selecter score = BuildArrowRow(arrowTemplate, content, panel, arrowGroup, ScoreCloneName);
+                Selecter auto = BuildRow(segTemplate, content, panel, segGroup, CloneName);
+                if (score == null || auto == null)
                 {
-                    ModLog.Warn("AUTO row: the settings row could not be cloned");
+                    if (score != null) DropRow(score);
+                    if (auto != null) DropRow(auto);
                     return;
                 }
 
-                GameObject row = new GameObject(spawned.Pointer);
-                row.name = CloneName;
-                row.SetActive(true);
-                try
-                {
-                    int children = content.childCount;
-                    if (children > 0) row.transform.SetSiblingIndex(children - 1);
-                }
-                catch (Exception)
-                {
-                }
-
-                IntPtr seg = ComponentOf(row.Pointer, "LayerCanvasSettingsSegmentedSelector");
-                if (seg == IntPtr.Zero)
-                {
-                    Report("the cloned row has no selector component");
-                    try { UnityEngineCore::UnityEngine.Object.Destroy(row); } catch (Exception) { }
-                    return;
-                }
-
-                IntPtr rowGroup = ComponentOf(row.Pointer, "LayerGroup");
-                IntPtr templateGroup = ComponentOf(template.Pointer, "LayerGroup");
-                int slots = AppendSlot(panel, templateGroup, rowGroup);
-                int leftAt = FieldResolver.Lookup("LayerCanvasSettingsSegmentedSelector", "leftButton");
-                int rightAt = FieldResolver.Lookup("LayerCanvasSettingsSegmentedSelector", "rightButton");
-                if (leftAt < 0 || rightAt < 0) return;
-                _row = row.Pointer;
-                _seg = seg;
-                _left = Memory.Ptr(seg + leftAt);
-                _right = Memory.Ptr(seg + rightAt);
-                if (!Memory.LooksLikeObject(_left) || !Memory.LooksLikeObject(_right)) return;
-                int onLeft = FieldResolver.Lookup("LayerCanvasSettingsSegmentedSelector", "OnLeftPressed");
-                int onRight = FieldResolver.Lookup("LayerCanvasSettingsSegmentedSelector", "OnRightPressed");
-                int onHover = FieldResolver.Lookup("LayerCanvasSettingsSegmentedSelector", "OnHovered");
-                if (onLeft >= 0) Memory.WritePtr(seg + onLeft, IntPtr.Zero);
-                if (onRight >= 0) Memory.WritePtr(seg + onRight, IntPtr.Zero);
-                if (onHover >= 0) Memory.WritePtr(seg + onHover, IntPtr.Zero);
-                int rowButtonAt = FieldResolver.Lookup("LayerCanvasSettingsSegmentedSelector", "rowButton");
-                for (int i = 0; i < CallbackFields.Length; i++)
-                {
-                    int at = FieldResolver.Lookup("LayerCanvasButton", CallbackFields[i]);
-                    if (at < 0) at = 0x40 + i * IntPtr.Size;
-                    Memory.WritePtr(_left + at, IntPtr.Zero);
-                    Memory.WritePtr(_right + at, IntPtr.Zero);
-                    if (rowButtonAt >= 0)
-                    {
-                        IntPtr rowButton = Memory.Ptr(seg + rowButtonAt);
-                        if (Memory.LooksLikeObject(rowButton))
-                            Memory.WritePtr(rowButton + at, IntPtr.Zero);
-                    }
-                }
-
-                int titleAt = FieldResolver.Lookup("LayerCanvasSettingsSegmentedSelector", "titleText");
-                var titles = Nodes(seg, titleAt);
-                if (titles.Count == 0) Collect(row.transform, titles);
-                if (titles.Count == 0) return;
-                _titles = titles.ToArray();
-                int leftTextAt = FieldResolver.Lookup("LayerCanvasSettingsSegmentedSelector", "leftButtonText");
-                int rightTextAt = FieldResolver.Lookup("LayerCanvasSettingsSegmentedSelector", "rightButtonText");
-                _leftTexts = Nodes(seg, leftTextAt).ToArray();
-                _rightTexts = Nodes(seg, rightTextAt).ToArray();
+                Copy(ScoreSelector, score);
+                Copy(AutoSelector, auto);
                 _built = true;
                 UpdateLabel();
                 if (!_said)
@@ -266,8 +379,205 @@ namespace CustomSong
             }
             catch (Exception e)
             {
-                ModLog.Warn("AUTO row: the row could not be built: " + ModLog.Describe(e));
+                ModLog.Warn("settings rows: the rows could not be built: " + ModLog.Describe(e));
             }
+        }
+
+        private static void Copy(Selecter to, Selecter from)
+        {
+            to.Row = from.Row;
+            to.Group = from.Group;
+            to.Seg = from.Seg;
+            to.RowButton = from.RowButton;
+            to.Left = from.Left;
+            to.Right = from.Right;
+            to.Titles = from.Titles;
+            to.LeftTexts = from.LeftTexts;
+            to.RightTexts = from.RightTexts;
+            to.Values = from.Values;
+        }
+
+        private static Selecter BuildRow(GameObject template, Transform content, IntPtr panel,
+                                         IntPtr templateGroup, string cloneName)
+        {
+            UnityEngineCore::UnityEngine.Object spawned =
+                UnityEngineCore::UnityEngine.Object.Instantiate(template, content, false);
+            if (spawned == null)
+            {
+                ModLog.Warn("settings rows: the settings row could not be cloned");
+                return null;
+            }
+
+            GameObject row = new GameObject(spawned.Pointer);
+            row.name = cloneName;
+            row.SetActive(true);
+            try
+            {
+                int children = content.childCount;
+                if (children > 0) row.transform.SetSiblingIndex(children - 1);
+            }
+            catch (Exception)
+            {
+            }
+
+            IntPtr seg = ComponentOf(row.Pointer, "LayerCanvasSettingsSegmentedSelector");
+            if (seg == IntPtr.Zero)
+            {
+                Report("the cloned row has no selector component");
+                try { UnityEngineCore::UnityEngine.Object.Destroy(row); } catch (Exception) { }
+                return null;
+            }
+
+            IntPtr rowGroup = ComponentOf(row.Pointer, "LayerGroup");
+            int slots = AppendSlot(panel, templateGroup, rowGroup);
+            int leftAt = FieldResolver.Lookup("LayerCanvasSettingsSegmentedSelector", "leftButton");
+            int rightAt = FieldResolver.Lookup("LayerCanvasSettingsSegmentedSelector", "rightButton");
+            if (leftAt < 0 || rightAt < 0)
+            {
+                try { UnityEngineCore::UnityEngine.Object.Destroy(row); } catch (Exception) { }
+                return null;
+            }
+
+            IntPtr left = Memory.Ptr(seg + leftAt);
+            IntPtr right = Memory.Ptr(seg + rightAt);
+            if (!Memory.LooksLikeObject(left) || !Memory.LooksLikeObject(right))
+            {
+                try { UnityEngineCore::UnityEngine.Object.Destroy(row); } catch (Exception) { }
+                return null;
+            }
+
+            int onLeft = FieldResolver.Lookup("LayerCanvasSettingsSegmentedSelector", "OnLeftPressed");
+            int onRight = FieldResolver.Lookup("LayerCanvasSettingsSegmentedSelector", "OnRightPressed");
+            int onHover = FieldResolver.Lookup("LayerCanvasSettingsSegmentedSelector", "OnHovered");
+            if (onLeft >= 0) Memory.WritePtr(seg + onLeft, IntPtr.Zero);
+            if (onRight >= 0) Memory.WritePtr(seg + onRight, IntPtr.Zero);
+            if (onHover >= 0) Memory.WritePtr(seg + onHover, IntPtr.Zero);
+            int rowButtonAt = FieldResolver.Lookup("LayerCanvasSettingsSegmentedSelector", "rowButton");
+            IntPtr rowButton = rowButtonAt >= 0 ? Memory.Ptr(seg + rowButtonAt) : IntPtr.Zero;
+            for (int i = 0; i < CallbackFields.Length; i++)
+            {
+                int at = FieldResolver.Lookup("LayerCanvasButton", CallbackFields[i]);
+                if (at < 0) at = 0x40 + i * IntPtr.Size;
+                Memory.WritePtr(left + at, IntPtr.Zero);
+                Memory.WritePtr(right + at, IntPtr.Zero);
+                if (Memory.LooksLikeObject(rowButton))
+                    Memory.WritePtr(rowButton + at, IntPtr.Zero);
+            }
+
+            int titleAt = FieldResolver.Lookup("LayerCanvasSettingsSegmentedSelector", "titleText");
+            var titles = Nodes(seg, titleAt);
+            if (titles.Count == 0) Collect(row.transform, titles);
+            if (titles.Count == 0)
+            {
+                try { UnityEngineCore::UnityEngine.Object.Destroy(row); } catch (Exception) { }
+                return null;
+            }
+
+            int leftTextAt = FieldResolver.Lookup("LayerCanvasSettingsSegmentedSelector", "leftButtonText");
+            int rightTextAt = FieldResolver.Lookup("LayerCanvasSettingsSegmentedSelector", "rightButtonText");
+            var built = new Selecter
+            {
+                Row = row.Pointer,
+                Group = rowGroup,
+                Seg = seg,
+                RowButton = rowButton,
+                Left = left,
+                Right = right,
+                Titles = titles.ToArray(),
+                LeftTexts = Nodes(seg, leftTextAt).ToArray(),
+                RightTexts = Nodes(seg, rightTextAt).ToArray(),
+            };
+            return built;
+        }
+
+        private static Selecter BuildArrowRow(GameObject template, Transform content, IntPtr panel,
+                                              IntPtr templateGroup, string cloneName)
+        {
+            UnityEngineCore::UnityEngine.Object spawned =
+                UnityEngineCore::UnityEngine.Object.Instantiate(template, content, false);
+            if (spawned == null)
+            {
+                ModLog.Warn("settings rows: the arrow row could not be cloned");
+                return null;
+            }
+
+            GameObject row = new GameObject(spawned.Pointer);
+            row.name = cloneName;
+            row.SetActive(true);
+            try
+            {
+                int children = content.childCount;
+                if (children > 0) row.transform.SetSiblingIndex(children - 1);
+            }
+            catch (Exception)
+            {
+            }
+
+            IntPtr seg = ComponentOf(row.Pointer, "LayerCanvasSettingsArrowSelector");
+            if (seg == IntPtr.Zero)
+            {
+                Report("the cloned arrow row has no selector component");
+                try { UnityEngineCore::UnityEngine.Object.Destroy(row); } catch (Exception) { }
+                return null;
+            }
+
+            IntPtr rowGroup = ComponentOf(row.Pointer, "LayerGroup");
+            int slots = AppendSlot(panel, templateGroup, rowGroup);
+            int leftAt = FieldResolver.Lookup("LayerCanvasSettingsArrowSelector", "leftButton");
+            int rightAt = FieldResolver.Lookup("LayerCanvasSettingsArrowSelector", "rightButton");
+            if (leftAt < 0 || rightAt < 0)
+            {
+                try { UnityEngineCore::UnityEngine.Object.Destroy(row); } catch (Exception) { }
+                return null;
+            }
+
+            IntPtr left = Memory.Ptr(seg + leftAt);
+            IntPtr right = Memory.Ptr(seg + rightAt);
+            if (!Memory.LooksLikeObject(left) || !Memory.LooksLikeObject(right))
+            {
+                try { UnityEngineCore::UnityEngine.Object.Destroy(row); } catch (Exception) { }
+                return null;
+            }
+
+            int onValue = FieldResolver.Lookup("LayerCanvasSettingsArrowSelector", "OnValueChanged");
+            int onHover = FieldResolver.Lookup("LayerCanvasSettingsArrowSelector", "OnHovered");
+            if (onValue >= 0) Memory.WritePtr(seg + onValue, IntPtr.Zero);
+            if (onHover >= 0) Memory.WritePtr(seg + onHover, IntPtr.Zero);
+            int rowButtonAt = FieldResolver.Lookup("LayerCanvasSettingsArrowSelector", "rowButton");
+            IntPtr rowButton = rowButtonAt >= 0 ? Memory.Ptr(seg + rowButtonAt) : IntPtr.Zero;
+            for (int i = 0; i < CallbackFields.Length; i++)
+            {
+                int at = FieldResolver.Lookup("LayerCanvasButton", CallbackFields[i]);
+                if (at < 0) at = 0x40 + i * IntPtr.Size;
+                Memory.WritePtr(left + at, IntPtr.Zero);
+                Memory.WritePtr(right + at, IntPtr.Zero);
+                if (Memory.LooksLikeObject(rowButton))
+                    Memory.WritePtr(rowButton + at, IntPtr.Zero);
+            }
+
+            int titleAt = FieldResolver.Lookup("LayerCanvasSettingsArrowSelector", "titleText");
+            var titles = Nodes(seg, titleAt);
+            if (titles.Count == 0) Collect(row.transform, titles);
+            if (titles.Count == 0)
+            {
+                try { UnityEngineCore::UnityEngine.Object.Destroy(row); } catch (Exception) { }
+                return null;
+            }
+
+            int valueAt = FieldResolver.Lookup("LayerCanvasSettingsArrowSelector", "valueText");
+            var values = Nodes(seg, valueAt);
+            var built = new Selecter
+            {
+                Row = row.Pointer,
+                Group = rowGroup,
+                Seg = seg,
+                RowButton = rowButton,
+                Left = left,
+                Right = right,
+                Titles = titles.ToArray(),
+                Values = values.ToArray(),
+            };
+            return built;
         }
 
         private static void Report(string why)
@@ -468,36 +778,21 @@ namespace CustomSong
                     try
                     {
                         IntPtr tf = Memory.Ptr(view + 0x70);
-                        IntPtr fya = Memory.Ptr(tf + 0x58);
+                        IntPtr fya = Memory.LooksLikeObject(tf) ? Memory.Ptr(tf + 0x58) : IntPtr.Zero;
                         if (Memory.LooksLikeObject(fya))
                         {
                             int length = Memory.I32(fya + Offsets.Runtime.ArrayLength);
                             if (newCount > 0 && length > insertAt)
                             {
-                                float major = Memory.F32(fya + Offsets.Runtime.ArrayDataOffset + insertAt * 4);
-                                float minor = 0f;
-                                if (Memory.U8(tf + 0x20) != 0)
+                                placeNote = PlaceRow(rowGroup, tf, fya, insertAt);
+
+                                for (int i = 0; i < newCount && i < length; i++)
                                 {
-                                    int cols = Memory.I32(tf + 0x90);
-                                    if (cols > 0)
-                                    {
-                                        int rem = insertAt % cols;
-                                        if (Memory.I32(tf + 0x18) == 1)
-                                            minor = (Memory.F32(tf + 0x2c) + Memory.F32(tf + 0x24)) * rem;
-                                        else
-                                            minor = (Memory.F32(tf + 0x30) + Memory.F32(tf + 0x28)) * rem;
-                                    }
+                                    if (i == insertAt) continue;
+                                    IntPtr group = Memory.Ptr(data + i * strid);
+                                    if (!Memory.LooksLikeObject(group)) continue;
+                                    PlaceRow(group, tf, fya, i);
                                 }
-                                bool vertical = Memory.I32(tf + 0x18) == 1;
-                                float wantX = vertical ? minor : major;
-                                float wantY = vertical ? -major : -minor;
-                                ReadVector(rowGroup, "get_Position", out float oldX, out float oldY);
-                                if (oldX != wantX || oldY != wantY)
-                                {
-                                    PutVector(rowGroup, "set_Position", wantX, wantY);
-                                    placeNote = $" moved ({oldX:F1},{oldY:F1})->({wantX:F1},{wantY:F1})";
-                                }
-                                else placeNote = $" at ({wantX:F1},{wantY:F1})";
                             }
                             else placeNote = $" no offset (len={length}, index={insertAt})";
                         }
@@ -515,6 +810,43 @@ namespace CustomSong
             {
                 ModLog.Warn("AUTO row: the list slot could not be added: " + ModLog.Describe(e));
                 return -1;
+            }
+        }
+
+        private static string PlaceRow(IntPtr rowGroup, IntPtr tf, IntPtr fya, int index)
+        {
+            try
+            {
+                int length = Memory.I32(fya + Offsets.Runtime.ArrayLength);
+                if (index < 0 || index >= length) return " no offset";
+                float major = Memory.F32(fya + Offsets.Runtime.ArrayDataOffset + index * 4);
+                float minor = 0f;
+                if (Memory.U8(tf + 0x20) != 0)
+                {
+                    int cols = Memory.I32(tf + 0x90);
+                    if (cols > 0)
+                    {
+                        int rem = index % cols;
+                        if (Memory.I32(tf + 0x18) == 1)
+                            minor = (Memory.F32(tf + 0x2c) + Memory.F32(tf + 0x24)) * rem;
+                        else
+                            minor = (Memory.F32(tf + 0x30) + Memory.F32(tf + 0x28)) * rem;
+                    }
+                }
+                bool vertical = Memory.I32(tf + 0x18) == 1;
+                float wantX = vertical ? minor : major;
+                float wantY = vertical ? -major : -minor;
+                ReadVector(rowGroup, "get_Position", out float oldX, out float oldY);
+                if (oldX != wantX || oldY != wantY)
+                {
+                    PutVector(rowGroup, "set_Position", wantX, wantY);
+                    return $" moved ({oldX:F1},{oldY:F1})->({wantX:F1},{wantY:F1})";
+                }
+                return $" at ({wantX:F1},{wantY:F1})";
+            }
+            catch (Exception e)
+            {
+                return " place failed " + ModLog.Describe(e);
             }
         }
 
@@ -596,7 +928,8 @@ namespace CustomSong
             return nodes;
         }
 
-        private static void FindSelector(Transform at, ref GameObject found, ref IntPtr component)
+        private static void FindSelector(Transform at, ref GameObject found, ref IntPtr component,
+                                         string className)
         {
             if (at == null) return;
             try
@@ -611,7 +944,7 @@ namespace CustomSong
                             foreach (Component part in parts)
                             {
                                 if (part == null || part.Pointer == IntPtr.Zero) continue;
-                                if (Memory.ClassName(part.Pointer) == "LayerCanvasSettingsSegmentedSelector")
+                                if (Memory.ClassName(part.Pointer) == className)
                                 {
                                     found = go;
                                     component = part.Pointer;
@@ -621,7 +954,8 @@ namespace CustomSong
                 }
 
                 int children = at.childCount;
-                for (int i = 0; i < children; i++) FindSelector(at.GetChild(i), ref found, ref component);
+                for (int i = 0; i < children; i++)
+                    FindSelector(at.GetChild(i), ref found, ref component, className);
             }
             catch (Exception)
             {
@@ -654,17 +988,23 @@ namespace CustomSong
 
         private static void UpdateLabel()
         {
-            if (_titles == null) return;
-            string title = "AUTOPLAY";
-            Write(_titles, title);
-            Write(_leftTexts, "OFF");
-            Write(_rightTexts, "ON");
+            if (AutoSelector.Titles != null)
+            {
+                Write(AutoSelector.Titles, "AUTOPLAY");
+                Write(AutoSelector.LeftTexts, "OFF");
+                Write(AutoSelector.RightTexts, "ON");
+            }
+            if (ScoreSelector.Titles != null)
+            {
+                Write(ScoreSelector.Titles, "计分方式");
+                Write(ScoreSelector.Values, ScoreMode.Countdown ? "倒计分" : "正计分");
+            }
             ApplySelection();
         }
 
         private static void ApplySelection()
         {
-            if (!_built || _left == IntPtr.Zero || _right == IntPtr.Zero) return;
+            if (!_built || AutoSelector.Left == IntPtr.Zero || ScoreSelector.Left == IntPtr.Zero) return;
             if (_buttonState == null)
             {
                 IntPtr code = MethodResolver.ByRuntime("LayerCanvasButton", "_gIA",
@@ -676,14 +1016,30 @@ namespace CustomSong
 
             try
             {
-                IntPtr on = AutoSwitch.On ? _right : _left;
-                IntPtr off = AutoSwitch.On ? _left : _right;
-                _buttonState(off, 1);
-                _buttonState(on, 2);
+                Select(AutoSelector, AutoSwitch.On);
+                if (ScoreMode.Countdown)
+                {
+                    _buttonState(ScoreSelector.Left, 1);
+                    _buttonState(ScoreSelector.Right, 0);
+                }
+                else
+                {
+                    _buttonState(ScoreSelector.Left, 0);
+                    _buttonState(ScoreSelector.Right, 1);
+                }
             }
             catch (Exception)
             {
             }
+        }
+
+        private static void Select(Selecter sel, bool right)
+        {
+            if (sel.Left == IntPtr.Zero || sel.Right == IntPtr.Zero) return;
+            IntPtr on = right ? sel.Right : sel.Left;
+            IntPtr off = right ? sel.Left : sel.Right;
+            _buttonState(off, 1);
+            _buttonState(on, 2);
         }
 
         private static void Write(IntPtr[] nodes, string words)

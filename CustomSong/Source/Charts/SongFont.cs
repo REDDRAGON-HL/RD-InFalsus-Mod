@@ -884,6 +884,7 @@ namespace CustomSong
             if (_fastFallbackFamilies.Count >= 32) return IntPtr.Zero;
             byte[] bytes = FallbackFont(bold);
             if (bytes == null) return IntPtr.Zero;
+            CheckFontBytes(bytes, bold ? "bold system" : "regular system");
             IntPtr like = Memory.Ptr(template + _assetBytes);
             if (!Memory.LooksLikeObject(like)) return IntPtr.Zero;
             IntPtr array = SongCatalog.NewArray(like, bytes.Length);

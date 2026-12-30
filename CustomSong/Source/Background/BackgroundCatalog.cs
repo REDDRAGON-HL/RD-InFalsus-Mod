@@ -20,6 +20,7 @@ namespace CustomSong
             "B8Raine", "B9FellV2", "IrisFlashy", "Japan",
             "MindscapeChaosBoss", "SliceOfLife", "SpookyToccata", "EdgyCool",
             "StreetBright", "Otherworldly", "Scifi",
+            "TanoCParty", "TanoCRed", "TanoCHopeRewrites",
         };
 
         internal static bool TryGameIndex(string name, out int index)

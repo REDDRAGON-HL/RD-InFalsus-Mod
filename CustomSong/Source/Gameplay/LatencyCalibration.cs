@@ -8,7 +8,7 @@ namespace CustomSong
     internal static unsafe class LatencyCalibration
     {
         private const string Caption = "延迟校准";
-        private const string Question = "进入延迟校准？";
+        private const string Question = "进入延迟校准？（auto 播放当前曲目）";
         private const int FallbackLow = -500;
         private const int FallbackHigh = 500;
         private const int CoreSettingsLayer = 0x50;
@@ -77,7 +77,11 @@ namespace CustomSong
                 HarmonyHooks.Handler(typeof(LatencyCalibration), nameof(AfterPress)));
             patched &= HarmonyHooks.Patch(confirm, null,
                 HarmonyHooks.Handler(typeof(LatencyCalibration), nameof(AfterConfirm)));
-            if (!patched) _installed = false;
+
+            if (patched)
+            {
+            }
+            else _installed = false;
             return patched;
         }
 
@@ -612,7 +616,10 @@ namespace CustomSong
         internal static void Save()
         {
             bool wrote = WriteOffset(Value);
-            if (!wrote) ModLog.Warn("latency: the offset could not be saved; the game's setting is as it was");
+            if (wrote)
+            {
+            }
+            else ModLog.Warn("latency: the offset could not be saved; the game's setting is as it was");
             Quit();
         }
 
@@ -680,6 +687,10 @@ namespace CustomSong
         private static IntPtr _keyHandle;
         private static bool _settingsTried;
         private static bool _warned;
+        private const int KeySlots = 4;
+        private static readonly string[] KeyNames = new string[KeySlots];
+        private static readonly IntPtr[] KeyTexts = new IntPtr[KeySlots];
+        private static readonly IntPtr[] KeyHandles = new IntPtr[KeySlots];
 
         private static bool ResolveSettings()
         {
@@ -717,7 +728,7 @@ namespace CustomSong
             return true;
         }
 
-        private static bool Settings(out IntPtr instance, out IntPtr key)
+        private static bool SettingsFor(string keyName, out IntPtr instance, out IntPtr key)
         {
             instance = IntPtr.Zero;
             key = IntPtr.Zero;
@@ -726,33 +737,55 @@ namespace CustomSong
             if (statics == IntPtr.Zero) return false;
             instance = Memory.Ptr(statics + SettingsInstance);
             if (!Memory.LooksLikeObject(instance)) return false;
-            key = Memory.Ptr(statics + SettingsKey);
-            if (!Memory.LooksLikeObject(key))
+            if (keyName != null) key = CustomKey(keyName);
+            else
             {
-                if (_keyText == IntPtr.Zero)
+                key = Memory.Ptr(statics + SettingsKey);
+                if (!Memory.LooksLikeObject(key))
                 {
-                    _keyText = Il2CppInterop.Runtime.IL2CPP.ManagedStringToIl2Cpp("user_audio_offset_ms");
-                    if (_keyText != IntPtr.Zero)
-                        _keyHandle = Il2CppInterop.Runtime.IL2CPP.il2cpp_gchandle_new(_keyText, false);
+                    if (_keyText == IntPtr.Zero)
+                    {
+                        _keyText = Il2CppInterop.Runtime.IL2CPP.ManagedStringToIl2Cpp("user_audio_offset_ms");
+                        if (_keyText != IntPtr.Zero)
+                            _keyHandle = Il2CppInterop.Runtime.IL2CPP.il2cpp_gchandle_new(_keyText, false);
+                    }
+                    key = _keyText;
                 }
-                key = _keyText;
             }
 
             return Memory.LooksLikeObject(key);
         }
 
-        private static bool TryReadOffset(out int value)
+        private static IntPtr CustomKey(string name)
+        {
+            for (int i = 0; i < KeySlots; i++)
+                if (KeyNames[i] == name) return KeyTexts[i];
+
+            for (int i = 0; i < KeySlots; i++)
+            {
+                if (KeyNames[i] != null) continue;
+                IntPtr text = Il2CppInterop.Runtime.IL2CPP.ManagedStringToIl2Cpp(name);
+                if (text != IntPtr.Zero)
+                    KeyHandles[i] = Il2CppInterop.Runtime.IL2CPP.il2cpp_gchandle_new(text, false);
+                KeyNames[i] = name;
+                KeyTexts[i] = text;
+                return text;
+            }
+            return IntPtr.Zero;
+        }
+
+        internal static bool TryReadInt(string keyName, int fallback, out int value)
         {
             value = 0;
 
             try
             {
-                if (!Settings(out IntPtr instance, out IntPtr key)) return false;
+                if (!SettingsFor(keyName, out IntPtr instance, out IntPtr key)) return false;
                 if (_readMethod == IntPtr.Zero) return false;
-                int fallback = 0;
+                int def = fallback;
                 IntPtr* args = stackalloc IntPtr[2];
                 args[0] = key;
-                args[1] = (IntPtr)(&fallback);
+                args[1] = (IntPtr)(&def);
                 IntPtr raised = IntPtr.Zero;
                 IntPtr boxed = Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(
                     _readMethod, instance, (void**)args, ref raised);
@@ -782,18 +815,18 @@ namespace CustomSong
             }
         }
 
-        private static bool WriteOffset(int value)
+        internal static bool WriteInt(string keyName, int value, bool save)
         {
             try
             {
-                if (!Settings(out IntPtr instance, out IntPtr key)) return false;
+                if (!SettingsFor(keyName, out IntPtr instance, out IntPtr key)) return false;
                 if (_writeMethod == IntPtr.Zero) return false;
                 int stored = value;
-                bool save = true;
+                bool storedSave = save;
                 IntPtr* args = stackalloc IntPtr[3];
                 args[0] = key;
                 args[1] = (IntPtr)(&stored);
-                args[2] = (IntPtr)(&save);
+                args[2] = (IntPtr)(&storedSave);
                 IntPtr raised = IntPtr.Zero;
                 Il2CppInterop.Runtime.IL2CPP.il2cpp_runtime_invoke(
                     _writeMethod, instance, (void**)args, ref raised);
@@ -812,6 +845,9 @@ namespace CustomSong
                 return false;
             }
         }
+
+        private static bool TryReadOffset(out int value) => TryReadInt(null, 0, out value);
+        private static bool WriteOffset(int value) => WriteInt(null, value, true);
 
         private static string Signed(int value) =>
             value > 0 ? "+" + value : value.ToString();
